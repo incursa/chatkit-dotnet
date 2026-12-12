@@ -23,7 +23,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <None Include="README.md" Pack="true" PackagePath="\" />
+    <Content Update="ClientApp/chatkit-runtime/package.json;ClientApp/chatkit-runtime/package-lock.json;ClientApp/chatkit-runtime/tsconfig.json"
+             Pack="false" />
   </ItemGroup>
 
 </Project>

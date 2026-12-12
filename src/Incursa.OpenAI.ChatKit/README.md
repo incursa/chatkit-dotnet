@@ -1,8 +1,16 @@
 # Incursa.OpenAI.ChatKit
 
-[`Incursa.OpenAI.ChatKit`](README.md) is the core .NET runtime for ChatKit.
+This package is the core .NET runtime for ChatKit.
 
 It contains the protocol models, request routing, thread and item primitives, streaming event types, store abstractions, and server base classes used to implement a ChatKit-compatible backend in .NET.
+
+## Install
+
+From a .NET 10 console project, install the [core package](https://www.nuget.org/packages/Incursa.OpenAI.ChatKit).
+
+```bash
+dotnet add package Incursa.OpenAI.ChatKit
+```
 
 ## Choose this package when
 
@@ -24,24 +32,17 @@ If you want ASP.NET Core endpoint mapping or Razor tag helpers, install [`Incurs
 
 ## Minimal example
 
+Replace `Program.cs` with this example and run `dotnet run`. It lists threads in an empty in-memory store and prints a JSON page with an empty `data` array. No API key is needed.
+
 ```csharp
 using Incursa.OpenAI.ChatKit;
 
 InMemoryChatKitStore<Dictionary<string, object?>> store = new();
 DemoChatKitServer server = new(store);
 
-byte[] requestBytes = ChatKitJson.SerializeToUtf8Bytes<ChatKitRequest>(new ThreadsGetByIdRequest
-{
-    Params = new ThreadGetByIdParams
-    {
-        ThreadId = "thr_1",
-    },
-});
-
-ChatKitProcessResult result = await server.ProcessAsync(
-    requestBytes,
-    new Dictionary<string, object?>(),
-    CancellationToken.None);
+byte[] requestBytes = ChatKitJson.SerializeToUtf8Bytes<ChatKitRequest>(new ThreadsListRequest());
+var result = (NonStreamingResult)await server.ProcessAsync(requestBytes, new Dictionary<string, object?>());
+Console.WriteLine(System.Text.Encoding.UTF8.GetString(result.Json));
 
 public sealed class DemoChatKitServer : ChatKitServer<Dictionary<string, object?>>
 {
@@ -60,7 +61,7 @@ public sealed class DemoChatKitServer : ChatKitServer<Dictionary<string, object?
         {
             Item = new AssistantMessageItem
             {
-                Id = "msg_1",
+                Id = $"msg_{Guid.NewGuid():N}",
                 ThreadId = thread.Id,
                 CreatedAt = ChatKitClock.Now(),
                 Content = [new AssistantMessageContent { Text = "Hello from ChatKit." }],
@@ -76,10 +77,9 @@ public sealed class DemoChatKitServer : ChatKitServer<Dictionary<string, object?
 
 For ASP.NET Core hosts:
 
-1. install [`Incursa.OpenAI.ChatKit`](README.md)
-2. install [`Incursa.OpenAI.ChatKit.AspNetCore`](../Incursa.OpenAI.ChatKit.AspNetCore/README.md)
-3. register your [`ChatKitServer<TContext>`](ChatKitServer.cs)
-4. map [`MapChatKit<TServer, TContext>(...)`](../Incursa.OpenAI.ChatKit.AspNetCore/ChatKitEndpointRouteBuilderExtensions.cs)
+1. Install [`Incursa.OpenAI.ChatKit.AspNetCore`](../Incursa.OpenAI.ChatKit.AspNetCore/README.md)
+2. Register your [`ChatKitServer<TContext>`](ChatKitServer.cs)
+3. Map [`MapChatKit<TServer, TContext>(...)`](../Incursa.OpenAI.ChatKit.AspNetCore/ChatKitEndpointRouteBuilderExtensions.cs)
 
 ## Compatibility and scope
 
