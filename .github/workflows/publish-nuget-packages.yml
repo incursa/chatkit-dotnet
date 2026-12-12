@@ -6,6 +6,14 @@ on:
       - "v*.*.*"
   workflow_dispatch:
     inputs:
+      request_signed_promotion:
+        description: Request separate approval to promote the signed packages to public NuGet
+        type: boolean
+        default: false
+      sign_only:
+        description: Stage an attested signing request without publishing or tagging
+        type: boolean
+        default: false
       version:
         description: Version to publish (for manual dispatch), e.g. 1.0.12
         required: true
@@ -69,6 +77,90 @@ jobs:
           dotnet pack src/Incursa.OpenAI.ChatKit.AspNetCore/Incursa.OpenAI.ChatKit.AspNetCore.csproj --configuration Release --no-build --output artifacts/packages --include-symbols --include-source /p:Version=$version /p:ContinuousIntegrationBuild=true
 
       - name: Push to NuGet
-        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        if: inputs.sign_only != true && inputs.request_signed_promotion != true && vars.SIGNED_RELEASES_ONLY != 'true' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         run: |
           dotnet nuget push artifacts/packages/*.nupkg --api-key "${{ secrets.NUGET_API_KEY }}" --source https://api.nuget.org/v3/index.json --skip-duplicate
+
+      - name: Retain the qualified signing input
+        if: inputs.sign_only || inputs.request_signed_promotion
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: qualified-packages
+          path: artifacts/packages/*.nupkg
+          if-no-files-found: error
+          retention-days: 7
+
+  construct-nuget:
+    if: >-
+      github.event_name == 'workflow_dispatch' && (inputs.sign_only || inputs.request_signed_promotion) &&
+      github.repository_id == '1185429770' && github.ref == 'refs/heads/main' &&
+      github.ref_protected && github.run_attempt == '1'
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+      attestations: write
+    env:
+      CANDIDATE: candidate-nuget-${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/signing
+      - name: Bind the qualified payloads to this run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PROFILE: nuget-packages
+          REQUESTED_VERSION: ${{ inputs.version }}
+          PROMOTION: ${{ inputs.request_signed_promotion }}
+          SIGN_ONLY: ${{ inputs.sign_only }}
+          SIGNED_ONLY: ${{ vars.SIGNED_RELEASES_ONLY }}
+          BUILD_ARTIFACT: qualified-packages
+          IDENTITIES: '["Incursa.OpenAI.ChatKit", "Incursa.OpenAI.ChatKit.AspNetCore"]'
+        run: python3 -I .github/signing/prepare-nuget.py
+      - name: Upload the immutable request
+        id: request
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ${{ env.CANDIDATE }}
+          path: ${{ runner.temp }}/candidate/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+      - name: Attest the exact request archive
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6
+        with:
+          subject-name: ${{ env.CANDIDATE }}.zip
+          subject-digest: sha256:${{ steps.request.outputs.artifact-digest }}
+      - name: Record operator handoff after attestation
+        env:
+          ARTIFACT_ID: ${{ steps.request.outputs.artifact-id }}
+          DIGEST: ${{ steps.request.outputs.artifact-digest }}
+        run: |
+          set -euo pipefail
+          [[ "$ARTIFACT_ID" =~ ^[1-9][0-9]*$ && "$DIGEST" =~ ^[0-9a-f]{64}$ ]]
+          {
+            echo '### Signing candidate'
+            echo 'Wait for the entire run, including any promotion approval, to succeed before submission.'
+            jq -r '"Destination: " + (.artifactMetadata.publicationDestination // "sign-only")' "$RUNNER_TEMP/candidate/release-manifest.json"
+            destination=$(jq -er '.artifactMetadata.publicationDestination // "sign-only"' "$RUNNER_TEMP/candidate/release-manifest.json")
+            jq -cn --arg source_repository "$GITHUB_REPOSITORY" --arg destination "$destination" \
+              --arg source_run "$GITHUB_RUN_ID" --arg source_attempt "$GITHUB_RUN_ATTEMPT" \
+              --arg source_artifact "$ARTIFACT_ID" --arg source_digest "$DIGEST" \
+              '{$source_repository,$source_run,$source_attempt,$source_artifact,$source_digest,$destination}'
+            sha256sum "$RUNNER_TEMP"/candidate/*
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  approve-signed-promotion:
+    if: inputs.request_signed_promotion && !inputs.sign_only
+    needs: construct-nuget
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    environment: public-nuget-publish
+    steps:
+      - name: Confirm approval of the attested candidate
+        run: echo 'Approved for separate public NuGet promotion review. No publication occurs in this run.'
