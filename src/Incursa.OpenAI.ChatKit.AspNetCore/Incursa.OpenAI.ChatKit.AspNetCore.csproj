@@ -22,4 +22,9 @@
     <ProjectReference Include="..\Incursa.OpenAI.ChatKit\Incursa.OpenAI.ChatKit.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Content Update="ClientApp/chatkit-runtime/package.json;ClientApp/chatkit-runtime/package-lock.json;ClientApp/chatkit-runtime/tsconfig.json"
+             Pack="false" />
+  </ItemGroup>
+
 </Project>

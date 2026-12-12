@@ -1,4 +1,4 @@
-"""Check the consumer documentation in the actual NuGet archives."""
+"""Check consumer documentation and browser assets in the actual NuGet archives."""
 
 from pathlib import Path
 import re
@@ -14,6 +14,18 @@ PACKAGES = {"Incursa.OpenAI.ChatKit", "Incursa.OpenAI.ChatKit.AspNetCore"}
 LINK = re.compile(r"\]\(([^)]*)\)")
 
 
+def check_browser_assets(archive, project):
+    for name in ("chatkit.js", "chatkit.css"):
+        bundled = archive.read(f"staticwebassets/chatkit/{name}")
+        if not bundled or bundled != (project / "wwwroot" / "chatkit" / name).read_bytes():
+            raise ValueError(f"Unexpected packaged asset: {name}")
+    inputs = ("package.json", "package-lock.json", "tsconfig.json")
+    suffixes = tuple(f"ClientApp/chatkit-runtime/{name}" for name in inputs)
+    for path in archive.namelist():
+        if path.endswith(suffixes):
+            raise ValueError(f"Unexpected frontend build input: {path}")
+
+
 def check_package(path):
     with ZipFile(path) as archive:
         spec, = (name for name in archive.namelist() if name.endswith(".nuspec"))
@@ -22,6 +34,8 @@ def check_package(path):
         if package not in PACKAGES or metadata.findtext("{*}readme") != "README.md":
             raise ValueError(f"Unexpected package or README declaration in {path}")
         guide = archive.read("README.md").decode("utf-8-sig")
+        if package == "Incursa.OpenAI.ChatKit.AspNetCore":
+            check_browser_assets(archive, ROOT / "src" / package)
 
     source = ROOT / "src" / package / "README.md"
     links = LINK.findall(guide)
