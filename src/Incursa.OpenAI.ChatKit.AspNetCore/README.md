@@ -1,6 +1,6 @@
 # Incursa.OpenAI.ChatKit.AspNetCore
 
-[`Incursa.OpenAI.ChatKit.AspNetCore`](README.md) is the ASP.NET Core integration package for [`Incursa.OpenAI.ChatKit`](../Incursa.OpenAI.ChatKit/README.md).
+This package is the ASP.NET Core integration package for [`Incursa.OpenAI.ChatKit`](../Incursa.OpenAI.ChatKit/README.md).
 
 It adds:
 
@@ -13,10 +13,9 @@ It adds:
 
 ## Install
 
-Use this package together with the core runtime package:
+In a .NET 10 ASP.NET Core project, install the [hosting package](https://www.nuget.org/packages/Incursa.OpenAI.ChatKit.AspNetCore). It brings in the matching core runtime as a dependency.
 
 ```bash
-dotnet add package Incursa.OpenAI.ChatKit
 dotnet add package Incursa.OpenAI.ChatKit.AspNetCore
 ```
 
@@ -34,21 +33,56 @@ dotnet add package Incursa.OpenAI.ChatKit.AspNetCore
 
 ## Endpoint mapping
 
-Register your server and map the ChatKit endpoint:
+Replace `Program.cs` in an empty ASP.NET Core project with this local example. The server uses a single in-memory store and replies with a fixed greeting. In production, authenticate requests, isolate each user’s data and use durable storage.
 
 ```csharp
 using Incursa.OpenAI.ChatKit;
 using Incursa.OpenAI.ChatKit.AspNetCore;
 
 WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
+builder.Services.AddSingleton<InMemoryChatKitStore<Dictionary<string, object?>>>();
 builder.Services.AddSingleton<DemoChatKitServer>();
 
 WebApplication app = builder.Build();
 app.MapChatKit<DemoChatKitServer, Dictionary<string, object?>>(
-    "/chatkit",
+    "/api/chatkit",
     _ => new Dictionary<string, object?>());
 
 app.Run();
+
+public sealed class DemoChatKitServer : ChatKitServer<Dictionary<string, object?>>
+{
+    public DemoChatKitServer(InMemoryChatKitStore<Dictionary<string, object?>> store)
+        : base(store)
+    {
+    }
+
+    public override async IAsyncEnumerable<ThreadStreamEvent> RespondAsync(
+        ThreadMetadata thread,
+        UserMessageItem? inputUserMessage,
+        Dictionary<string, object?> context,
+        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
+    {
+        yield return new ThreadItemDoneEvent
+        {
+            Item = new AssistantMessageItem
+            {
+                Id = $"msg_{Guid.NewGuid():N}",
+                ThreadId = thread.Id,
+                CreatedAt = ChatKitClock.Now(),
+                Content = [new AssistantMessageContent { Text = "Hello from ChatKit." }],
+            },
+        };
+
+        await Task.CompletedTask;
+    }
+}
+```
+
+Run `dotnet run --no-launch-profile --urls http://127.0.0.1:5080`. In another shell, list the threads. A fresh store returns a JSON page with an empty `data` array.
+
+```bash
+curl -H 'Content-Type: application/json' -d '{"type":"threads.list","params":{}}' http://127.0.0.1:5080/api/chatkit
 ```
 
 ## Razor UI wrapper
@@ -412,7 +446,7 @@ The browser startup flow is:
 5. The local bundle mirrors the wrapped element's supported control methods and `chatkit.*` events on the outer Razor host.
 6. Optional browser callback registries such as `client-tool-handlers`, `entity-handlers`, and `widget-action-handler` are resolved from dotted lookup paths like `window.chatkit.clientTools`.
 
-This package intentionally carries both:
+The source repository contains both:
 
 - editable frontend source in `ClientApp/chatkit-runtime`
 - generated package assets in `wwwroot/chatkit`

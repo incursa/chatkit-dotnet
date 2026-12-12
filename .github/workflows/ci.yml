@@ -35,3 +35,9 @@ jobs:
         shell: pwsh
         run: |
           & (Join-Path $env:GITHUB_WORKSPACE "scripts/quality/run-blocking-tests.ps1") -NoRestore -NoBuild
+
+      - name: Verify the packaged consumer guides
+        run: |
+          dotnet pack src/Incursa.OpenAI.ChatKit -c Release --no-build -o artifacts/packages
+          dotnet pack src/Incursa.OpenAI.ChatKit.AspNetCore -c Release --no-build -o artifacts/packages
+          python3 scripts/release/check-package-readmes.py artifacts/packages

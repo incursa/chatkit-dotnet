@@ -2,4 +2,35 @@
   <ItemGroup Condition="'$(IsPackable)' == 'true'">
     <None Include="$(MSBuildThisFileDirectory)assets\package-icon.png" Pack="true" PackagePath="\" Visible="false" Link="package-icon.png" />
   </ItemGroup>
+
+  <!-- Keep repository links relative in source and make the packed guide usable on NuGet. -->
+  <UsingTask TaskName="WritePackageReadme" TaskFactory="RoslynCodeTaskFactory"
+             AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <Source ParameterType="System.String" Required="true" />
+      <Destination ParameterType="System.String" Required="true" />
+      <BaseUrl ParameterType="System.String" Required="true" />
+    </ParameterGroup>
+    <Task>
+      <Using Namespace="System.IO" />
+      <Using Namespace="System.Text.RegularExpressions" />
+      <Code Type="Fragment" Language="cs"><![CDATA[
+        var root = new Uri(BaseUrl);
+        var markdown = Regex.Replace(File.ReadAllText(Source), @"(?<=\]\()([^\s)]+)(?=\))",
+            match => new Uri(root, match.Value).AbsoluteUri);
+        Directory.CreateDirectory(Path.GetDirectoryName(Destination));
+        File.WriteAllText(Destination, markdown);
+      ]]></Code>
+    </Task>
+  </UsingTask>
+
+  <Target Name="PreparePackageReadme" BeforeTargets="_GetPackageFiles"
+          Condition="'$(IsPackable)' == 'true' and '$(PackageReadmeFile)' == 'README.md'">
+    <WritePackageReadme Source="$(MSBuildProjectDirectory)/README.md"
+                        Destination="$(IntermediateOutputPath)nuget/README.md"
+                        BaseUrl="$(PackageProjectUrl)/blob/main/src/$(MSBuildProjectName)/" />
+    <ItemGroup>
+      <None Include="$(IntermediateOutputPath)nuget/README.md" Pack="true" PackagePath="\" />
+    </ItemGroup>
+  </Target>
 </Project>
