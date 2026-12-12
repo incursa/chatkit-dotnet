@@ -1,3 +1,9 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./assets/incursa-white.svg">
+  <source media="(prefers-color-scheme: light)" srcset="./assets/incursa-primary.svg">
+  <img src="./assets/incursa-primary.svg" alt="Incursa" width="280">
+</picture>
+
 # Incursa.OpenAI.ChatKit
 
 [![CI](https://github.com/incursa/chatkit-dotnet/actions/workflows/ci.yml/badge.svg)](https://github.com/incursa/chatkit-dotnet/actions/workflows/ci.yml)

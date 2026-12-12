@@ -1,4 +1,4 @@
-"""Check consumer documentation and browser assets in the actual NuGet archives."""
+"""Check documentation, icons and browser assets in the actual NuGet archives."""
 
 from pathlib import Path
 import re
@@ -33,6 +33,11 @@ def check_package(path):
         package = metadata.findtext("{*}id")
         if package not in PACKAGES or metadata.findtext("{*}readme") != "README.md":
             raise ValueError(f"Unexpected package or README declaration in {path}")
+        icons = [name for name in archive.namelist() if name.lower() in ("icon.png", "package-icon.png")]
+        if [entry.text for entry in metadata.findall("{*}icon")] != ["icon.png"] or icons != ["icon.png"]:
+            raise ValueError(f"{package} must declare exactly one icon.png at the package root")
+        if archive.read("icon.png") != (ROOT / "NuGet" / "icon.png").read_bytes():
+            raise ValueError(f"{package} contains the wrong icon")
         guide = archive.read("README.md").decode("utf-8-sig")
         if package == "Incursa.OpenAI.ChatKit.AspNetCore":
             check_browser_assets(archive, ROOT / "src" / package)
