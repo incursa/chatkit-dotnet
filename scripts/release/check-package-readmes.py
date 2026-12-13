@@ -1,7 +1,9 @@
-"""Check documentation, icons and browser assets in the actual NuGet archives."""
+"""Verify the unsigned ChatKit package pair against the local Release build."""
 
+from hashlib import sha256
 from pathlib import Path
 import re
+import subprocess
 import sys
 from urllib.parse import urljoin
 from xml.etree import ElementTree
@@ -10,7 +12,10 @@ from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE = "https://github.com/incursa/chatkit-dotnet/blob/main/"
-PACKAGES = {"Incursa.OpenAI.ChatKit", "Incursa.OpenAI.ChatKit.AspNetCore"}
+CORE = "Incursa.OpenAI.ChatKit"
+HOST = CORE + ".AspNetCore"
+PACKAGES = {CORE, HOST}
+RIO_ICON = "285afd328504cf349935ac7f2f42956dde3c087e1736058356df9b1d19d71b11"
 LINK = re.compile(r"\]\(([^)]*)\)")
 
 
@@ -19,30 +24,60 @@ def check_browser_assets(archive, project):
         bundled = archive.read(f"staticwebassets/chatkit/{name}")
         if not bundled or bundled != (project / "wwwroot" / "chatkit" / name).read_bytes():
             raise ValueError(f"Unexpected packaged asset: {name}")
-    inputs = ("package.json", "package-lock.json", "tsconfig.json")
-    suffixes = tuple(f"ClientApp/chatkit-runtime/{name}" for name in inputs)
-    for path in archive.namelist():
-        if path.endswith(suffixes):
-            raise ValueError(f"Unexpected frontend build input: {path}")
 
 
-def check_package(path):
+def check_build(archive, package, project, metadata, version, commit):
+    # These are the complete reviewed inputs. A new target or asset needs review.
+    names = archive.namelist()
+    properties, = [name for name in names if re.fullmatch(
+        r"package/services/metadata/core-properties/[a-f0-9]{32}\.psmdcp", name)]
+    expected = {properties, "_rels/.rels", "[Content_Types].xml", f"{package}.nuspec",
+                "README.md", "icon.png", f"lib/net10.0/{package}.dll", f"lib/net10.0/{package}.xml"}
+    if package == HOST:
+        expected.update({
+            "staticwebassets/chatkit/chatkit.css", "staticwebassets/chatkit/chatkit.js",
+            "build/Microsoft.AspNetCore.StaticWebAssetEndpoints.props",
+            "build/Microsoft.AspNetCore.StaticWebAssets.props",
+            f"build/{HOST}.props", f"buildMultiTargeting/{HOST}.props", f"buildTransitive/{HOST}.props",
+        })
+        dependency, = [d for d in metadata.findall(".//{*}dependency") if d.get("id") == CORE]
+        if dependency.get("version") != version:
+            raise ValueError("Hosting package must depend on the matching core version")
+    if sorted(names) != sorted(expected) or any(not entry.file_size for entry in archive.infolist()):
+        raise ValueError(f"Unexpected unsigned package layout for {package}")
+
+    repository, = metadata.findall("{*}repository")
+    if (repository.get("url") != "https://github.com/incursa/chatkit-dotnet"
+            or repository.get("commit") != commit):
+        raise ValueError(f"Wrong repository or commit for {package}")
+    for suffix in ("dll", "xml"):
+        filename = f"{package}.{suffix}"
+        built = project / "bin" / "Release" / "net10.0" / filename
+        if archive.read(f"lib/net10.0/{filename}") != built.read_bytes():
+            raise ValueError(f"Package differs from the Release output for {filename}")
+
+
+def check_package(path, version, commit):
     with ZipFile(path) as archive:
         spec, = (name for name in archive.namelist() if name.endswith(".nuspec"))
-        metadata = ElementTree.fromstring(archive.read(spec)).find("{*}metadata")
+        metadata, = ElementTree.fromstring(archive.read(spec)).findall("{*}metadata")
         package = metadata.findtext("{*}id")
-        if package not in PACKAGES or metadata.findtext("{*}readme") != "README.md":
-            raise ValueError(f"Unexpected package or README declaration in {path}")
-        icons = [name for name in archive.namelist() if name.lower() in ("icon.png", "package-icon.png")]
-        if [entry.text for entry in metadata.findall("{*}icon")] != ["icon.png"] or icons != ["icon.png"]:
-            raise ValueError(f"{package} must declare exactly one icon.png at the package root")
-        if archive.read("icon.png") != (ROOT / "NuGet" / "icon.png").read_bytes():
+        if package not in PACKAGES or path.name != f"{package}.{version}.nupkg":
+            raise ValueError(f"Unexpected package or version in {path}")
+        for field, value in (("id", package), ("version", version), ("authors", "Samuel McAravey"),
+                             ("readme", "README.md"), ("icon", "icon.png")):
+            if [node.text for node in metadata.findall("{*}" + field)] != [value]:
+                raise ValueError(f"Unexpected {field} in {path}")
+        project = ROOT / "src" / package
+        check_build(archive, package, project, metadata, version, commit)
+        icon = archive.read("icon.png")
+        if sha256(icon).hexdigest() != RIO_ICON or icon != (ROOT / "NuGet" / "icon.png").read_bytes():
             raise ValueError(f"{package} contains the wrong icon")
         guide = archive.read("README.md").decode("utf-8-sig")
-        if package == "Incursa.OpenAI.ChatKit.AspNetCore":
-            check_browser_assets(archive, ROOT / "src" / package)
+        if package == HOST:
+            check_browser_assets(archive, project)
 
-    source = ROOT / "src" / package / "README.md"
+    source = project / "README.md"
     links = LINK.findall(guide)
     expected = [urljoin(f"{SOURCE}src/{package}/", link)
                 for link in LINK.findall(source.read_text(encoding="utf-8-sig"))]
@@ -60,7 +95,9 @@ def check_package(path):
 
 
 if __name__ == "__main__":
-    packages = [check_package(path) for path in Path(sys.argv[1]).glob("*.nupkg")
+    version, = ElementTree.parse(ROOT / "Directory.Build.props").findall("./PropertyGroup/Version")
+    commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+    packages = [check_package(path, version.text, commit) for path in Path(sys.argv[1]).glob("*.nupkg")
                 if not path.name.endswith(".symbols.nupkg")]
     if sorted(packages) != sorted(PACKAGES):
         raise ValueError("Expected one core package and one ASP.NET Core package")
