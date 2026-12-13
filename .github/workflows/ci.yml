@@ -41,3 +41,19 @@ jobs:
           dotnet pack src/Incursa.OpenAI.ChatKit -c Release --no-build -o artifacts/packages
           dotnet pack src/Incursa.OpenAI.ChatKit.AspNetCore -c Release --no-build -o artifacts/packages
           python3 scripts/release/check-package-readmes.py artifacts/packages
+
+      - name: Setup Node for the browser runtime
+        uses: actions/setup-node@v6.3.0
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: src/Incursa.OpenAI.ChatKit.AspNetCore/ClientApp/chatkit-runtime/package-lock.json
+
+      - name: Test and reproduce the packaged browser runtime
+        working-directory: src/Incursa.OpenAI.ChatKit.AspNetCore/ClientApp/chatkit-runtime
+        run: |
+          npm ci
+          npm test
+          bundle="$(mktemp -d)"
+          npm run build -- --outDir "$bundle"
+          diff -qr ../../wwwroot/chatkit "$bundle"

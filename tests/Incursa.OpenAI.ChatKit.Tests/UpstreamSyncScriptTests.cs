@@ -15,6 +15,7 @@ public sealed class UpstreamSyncScriptTests
         using TemporaryDirectory temp = new();
         string trackedPath = Path.Combine(temp.Path, "state.json");
         string localPath = Path.Combine(temp.Path, "state.local.json");
+        string upstreamPath = Path.Combine(temp.Path, "chatkit-js");
 
         string json = await InvokePowerShellAsync(
             $$"""
@@ -22,7 +23,7 @@ public sealed class UpstreamSyncScriptTests
             $state = Initialize-UpstreamSyncState `
                 -TrackedStatePath '{{EscapePowerShellLiteral(trackedPath)}}' `
                 -LocalStatePath '{{EscapePowerShellLiteral(localPath)}}' `
-                -UpstreamPath 'C:\src\openai\chatkit-js' `
+                -UpstreamPath '{{EscapePowerShellLiteral(upstreamPath)}}' `
                 -UpstreamBranch 'main'
             $state | ConvertTo-Json -Depth 8 -Compress
             """);
@@ -33,13 +34,61 @@ public sealed class UpstreamSyncScriptTests
 
         Assert.Equal("https://github.com/openai/chatkit-js.git", tracked.GetProperty("upstreamRepoUrl").GetString());
         Assert.Equal("https://github.com/incursa/chatkit-dotnet.git", tracked.GetProperty("targetRepoUrl").GetString());
-        Assert.Equal(@"C:\src\openai\chatkit-js", tracked.GetProperty("upstreamLocalPath").GetString());
+        Assert.Equal(upstreamPath, tracked.GetProperty("upstreamLocalPath").GetString());
         Assert.Equal("main", tracked.GetProperty("upstreamBranch").GetString());
         Assert.True(tracked.TryGetProperty("lastReviewedSha", out _));
         Assert.True(local.TryGetProperty("bootstrapLastTranslatedSha", out _));
         Assert.True(local.TryGetProperty("bootstrapLastReviewedSha", out _));
         Assert.True(File.Exists(trackedPath));
         Assert.True(File.Exists(localPath));
+    }
+
+    /// <summary>The watcher resolves a relative checkout path from the caller's directory.</summary>
+    /// <intent>Support local Git checkouts on any worker without network access.</intent>
+    /// <scenario>REPO-SYNC-PATH-001</scenario>
+    /// <behavior>A temporary Git checkout with spaces resolves to its absolute directory.</behavior>
+    [Fact]
+    public async Task ResolveUpstreamCheckout_ResolvesRelativeGitRoot()
+    {
+        using TemporaryDirectory temp = new();
+        string result = await InvokePowerShellAsync(
+            $$"""
+            . '{{EscapePowerShellLiteral(GetCommonScriptPath())}}'
+            Set-Location -LiteralPath '{{EscapePowerShellLiteral(temp.Path)}}'
+            git init --quiet 'local upstream'
+            Resolve-UpstreamCheckout -Path 'local upstream'
+            """);
+
+        Assert.Equal(Path.Combine(temp.Path, "local upstream"), result);
+    }
+
+    /// <summary>The watcher rejects missing and invalid upstream locations before synchronization.</summary>
+    /// <intent>Give actionable configuration guidance for checks and translations.</intent>
+    /// <scenario>REPO-SYNC-PATH-002</scenario>
+    /// <behavior>An explicit path takes precedence over the environment, and an unset path reports both options.</behavior>
+    [Theory]
+    [InlineData("-CheckOnly", false, "No upstream checkout configured")]
+    [InlineData("-Once", false, "does not exist")]
+    [InlineData("-CheckOnly", true, "not a Git checkout root")]
+    [InlineData("-Once", true, "not a Git checkout root")]
+    public async Task Watcher_ValidatesPathBeforeSync(string mode, bool useOverride, string expected)
+    {
+        using TemporaryDirectory temp = new();
+        string watcher = Path.Combine(Path.GetDirectoryName(GetCommonScriptPath())!, "Invoke-UpstreamSync.ps1");
+        string result = await InvokePowerShellAsync(
+            $$"""
+            Set-Location -LiteralPath '{{EscapePowerShellLiteral(temp.Path)}}'
+            $env:CHATKIT_JS_PATH = {{(mode == "-CheckOnly" ? "$null" : "'missing'")}}
+            try {
+                & '{{EscapePowerShellLiteral(watcher)}}' {{mode}} {{(useOverride ? "-UpstreamPath ." : "")}}
+            } catch {
+                $_.Exception.Message
+            }
+            """);
+
+        Assert.Contains(expected, result, StringComparison.Ordinal);
+        Assert.Contains("-UpstreamPath", result, StringComparison.Ordinal);
+        Assert.Contains("CHATKIT_JS_PATH", result, StringComparison.Ordinal);
     }
 
     /// <summary>The upstream sync prompt builder carries the ChatKit translation constraints and trims oversized diff content.</summary>
