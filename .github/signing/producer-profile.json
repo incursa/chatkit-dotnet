@@ -1,0 +1,42 @@
+{
+  "repository": "incursa/chatkit-dotnet",
+  "workflow": ".github/workflows/publish-nuget-packages.yml",
+  "job": "construct-nuget",
+  "authors": "Samuel McAravey",
+  "packages": [
+    {
+      "id": "Incursa.OpenAI.ChatKit",
+      "project": "src/Incursa.OpenAI.ChatKit/Incursa.OpenAI.ChatKit.csproj",
+      "members": [
+        {
+          "path": "lib/net10.0/Incursa.OpenAI.ChatKit.dll",
+          "framework": "net10.0",
+          "assembly": "Incursa.OpenAI.ChatKit",
+          "role": "library"
+        }
+      ]
+    },
+    {
+      "id": "Incursa.OpenAI.ChatKit.AspNetCore",
+      "project": "src/Incursa.OpenAI.ChatKit.AspNetCore/Incursa.OpenAI.ChatKit.AspNetCore.csproj",
+      "members": [
+        {
+          "path": "lib/net10.0/Incursa.OpenAI.ChatKit.AspNetCore.dll",
+          "framework": "net10.0",
+          "assembly": "Incursa.OpenAI.ChatKit.AspNetCore",
+          "role": "library"
+        }
+      ],
+      "assets": [
+        "staticwebassets/chatkit/chatkit.css",
+        "staticwebassets/chatkit/chatkit.js",
+        "build/Microsoft.AspNetCore.StaticWebAssetEndpoints.props",
+        "build/Microsoft.AspNetCore.StaticWebAssets.props",
+        "build/Incursa.OpenAI.ChatKit.AspNetCore.props",
+        "buildMultiTargeting/Incursa.OpenAI.ChatKit.AspNetCore.props",
+        "buildTransitive/Incursa.OpenAI.ChatKit.AspNetCore.props"
+      ]
+    }
+  ],
+  "repository_id": 1185429770
+}

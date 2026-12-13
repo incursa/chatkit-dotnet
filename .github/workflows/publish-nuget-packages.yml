@@ -7,11 +7,11 @@ on:
   workflow_dispatch:
     inputs:
       request_signed_promotion:
-        description: Reserved for reviewed inside-out promotion. Leave off for qualification.
+        description: Request separate approval of an attested public candidate
         type: boolean
         default: false
       sign_only:
-        description: Reserved for reviewed inside-out signing. Leave off for qualification.
+        description: Prepare a sign-only candidate without publication eligibility
         type: boolean
         default: false
       version:
@@ -22,11 +22,26 @@ on:
 jobs:
   publish:
     runs-on: ubuntu-latest
+    outputs:
+      qualified_id: ${{ steps.qualified.outputs.artifact-id }}
+      qualified_digest: ${{ steps.qualified.outputs.artifact-digest }}
     concurrency:
       group: publish-packages-${{ github.ref }}
       cancel-in-progress: false
 
     steps:
+      - name: Require one signing intent on the first protected main dispatch
+        if: inputs.sign_only || inputs.request_signed_promotion
+        env:
+          VALID_REQUEST: >-
+            ${{ github.event_name == 'workflow_dispatch' && inputs.sign_only != inputs.request_signed_promotion &&
+                github.repository_id == '1185429770' && github.ref == 'refs/heads/main' &&
+                github.ref_protected && github.run_attempt == '1' && github.workflow_sha == github.sha &&
+                vars.SIGNED_RELEASES_ONLY == 'true' }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          [[ "$VALID_REQUEST" == true && "$VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+
       - name: Checkout
         uses: actions/checkout@v6.0.2
         with:
@@ -80,15 +95,8 @@ jobs:
       - name: Verify the complete package pair against the Release build
         run: python3 -I scripts/release/check-package-readmes.py artifacts/packages
 
-      # The reviewed batch ownership data supports offline verification only.
-      # A single-package guard cannot authorize this pair or prove both DLLs were signed.
-      - name: Reject signing without a reviewed two-package inside-out handoff
-        if: inputs.sign_only || inputs.request_signed_promotion
-        run: |
-          echo "::error::ChatKit requires independent verification of both assembly signatures before NuGet signing. No signing candidate was submitted."
-          exit 1
-
       - name: Retain the qualified signing input
+        id: qualified
         if: inputs.sign_only || inputs.request_signed_promotion
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
@@ -107,6 +115,11 @@ jobs:
     needs: publish
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    outputs:
+      mode: ${{ steps.eligibility.outputs.mode }}
+      destination: ${{ steps.eligibility.outputs.destination }}
+      version: ${{ steps.eligibility.outputs.version }}
+      profile: ${{ steps.eligibility.outputs.profile }}
     permissions:
       contents: read
       actions: read
@@ -117,8 +130,11 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
+          ref: ${{ github.sha }}
           persist-credentials: false
           sparse-checkout: .github/signing
+      - name: Verify the pinned batch guard and ownership record
+        run: sha256sum --check --strict .github/signing/producer-guard.sha256
       - name: Bind the qualified payloads to this run
         env:
           GH_TOKEN: ${{ github.token }}
@@ -128,8 +144,9 @@ jobs:
           SIGN_ONLY: ${{ inputs.sign_only }}
           SIGNED_ONLY: ${{ vars.SIGNED_RELEASES_ONLY }}
           BUILD_ARTIFACT: qualified-packages
-          IDENTITIES: '["Incursa.OpenAI.ChatKit", "Incursa.OpenAI.ChatKit.AspNetCore"]'
-        run: python3 -I .github/signing/prepare-nuget.py
+          BUILD_ID: ${{ needs.publish.outputs.qualified_id }}
+          BUILD_DIGEST: ${{ needs.publish.outputs.qualified_digest }}
+        run: python3 -I -B .github/signing/prepare-nuget.py
       - name: Upload the immutable request
         id: request
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -144,19 +161,33 @@ jobs:
         with:
           subject-name: ${{ env.CANDIDATE }}.zip
           subject-digest: sha256:${{ steps.request.outputs.artifact-digest }}
+      - name: Check the attested pair against the dispatch and batch ownership
+        id: eligibility
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SIGNED_ONLY: ${{ vars.SIGNED_RELEASES_ONLY }}
+          SOURCE_ARTIFACT: ${{ steps.request.outputs.artifact-id }}
+          SOURCE_DIGEST: ${{ steps.request.outputs.artifact-digest }}
+        run: python3 -I -B .github/signing/producer_batch_guard.py candidate
       - name: Record operator handoff after attestation
         env:
           ARTIFACT_ID: ${{ steps.request.outputs.artifact-id }}
           DIGEST: ${{ steps.request.outputs.artifact-digest }}
+          DESTINATION: ${{ steps.eligibility.outputs.destination }}
+          MODE: ${{ steps.eligibility.outputs.mode }}
+          VERSION: ${{ steps.eligibility.outputs.version }}
+          REQUESTED_VERSION: ${{ inputs.version }}
+          PROFILE_SHA: ${{ steps.eligibility.outputs.profile }}
         run: |
           set -euo pipefail
           [[ "$ARTIFACT_ID" =~ ^[1-9][0-9]*$ && "$DIGEST" =~ ^[0-9a-f]{64}$ ]]
+          [[ "$PROFILE_SHA" == a618a358e7d72ff37b74b2aa02da36b6053d4c25d09eafdee7205c27f69fa682 && "$VERSION" == "$REQUESTED_VERSION" ]]
+          [[ "$MODE:$DESTINATION" == sign-only:sign-only || "$MODE:$DESTINATION" == request-signed-promotion:public ]]
           {
             echo '### Signing candidate'
             echo 'Wait for the entire run, including any promotion approval, to succeed before submission.'
-            jq -r '"Destination: " + (.artifactMetadata.publicationDestination // "sign-only")' "$RUNNER_TEMP/candidate/release-manifest.json"
-            destination=$(jq -er '.artifactMetadata.publicationDestination // "sign-only"' "$RUNNER_TEMP/candidate/release-manifest.json")
-            jq -cn --arg source_repository "$GITHUB_REPOSITORY" --arg destination "$destination" \
+            echo "Destination: $DESTINATION"
+            jq -cn --arg source_repository "$GITHUB_REPOSITORY" --arg destination "$DESTINATION" \
               --arg source_run "$GITHUB_RUN_ID" --arg source_attempt "$GITHUB_RUN_ATTEMPT" \
               --arg source_artifact "$ARTIFACT_ID" --arg source_digest "$DIGEST" \
               '{$source_repository,$source_run,$source_attempt,$source_artifact,$source_digest,$destination}'
@@ -164,7 +195,12 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
   approve-signed-promotion:
-    if: inputs.request_signed_promotion && !inputs.sign_only
+    if: >-
+      inputs.request_signed_promotion && !inputs.sign_only &&
+      needs.construct-nuget.outputs.mode == 'request-signed-promotion' &&
+      needs.construct-nuget.outputs.destination == 'public' &&
+      needs.construct-nuget.outputs.version == inputs.version &&
+      needs.construct-nuget.outputs.profile == 'a618a358e7d72ff37b74b2aa02da36b6053d4c25d09eafdee7205c27f69fa682'
     needs: construct-nuget
     runs-on: ubuntu-latest
     timeout-minutes: 5

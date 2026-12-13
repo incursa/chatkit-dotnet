@@ -42,6 +42,8 @@ jobs:
           dotnet pack src/Incursa.OpenAI.ChatKit.AspNetCore -c Release --no-build -o artifacts/packages
           python3 -I scripts/release/check-package-readmes.py artifacts/packages
           python3 -I scripts/release/test-package-inputs.py artifacts/packages
+          sha256sum --check --strict .github/signing/producer-guard.sha256
+          python3 -I -B scripts/release/test-batch-handoff.py artifacts/packages
 
       - name: Setup Node for the browser runtime
         uses: actions/setup-node@v6.3.0
