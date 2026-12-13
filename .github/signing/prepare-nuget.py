@@ -5,14 +5,17 @@ import os
 import re
 import stat
 import subprocess
+import sys
 import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import producer_batch_guard as batch
+
 ENV = os.environ
 MANIFEST = "release-manifest.json"
-VERSION = r"(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-[0-9A-Za-z]+(?:[.-][0-9A-Za-z]+)*)?"
 FILE = r"[A-Za-z0-9][A-Za-z0-9._+-]{0,180}"
 
 
@@ -31,7 +34,9 @@ def download(folder, limit):
     run = ENV["GITHUB_RUN_ID"]
     repo = ENV["GITHUB_REPOSITORY"]
     name = ENV["BUILD_ARTIFACT"]
-    require(ENV["GITHUB_RUN_ATTEMPT"] == "1" and name.strip(), "Fresh build required")
+    require(ENV["GITHUB_RUN_ATTEMPT"] == "1" and name == "qualified-packages"
+            and re.fullmatch("[1-9][0-9]{0,17}", ENV["BUILD_ID"])
+            and re.fullmatch("[0-9a-f]{64}", ENV["BUILD_DIGEST"]), "Fresh build required")
     base = f"repos/{repo}/actions"
     data = json.loads(subprocess.check_output([
         "gh", "api", f"{base}/runs/{run}/artifacts?per_page=100"
@@ -39,7 +44,8 @@ def download(folder, limit):
     require(data["total_count"] <= 100, "Unexpected artifact count")
     [item] = [a for a in data["artifacts"] if a["name"] == name]
     source = item["workflow_run"]
-    require(not item["expired"] and str(source["id"]) == run
+    require(str(item["id"]) == ENV["BUILD_ID"] and item["digest"] == "sha256:" + ENV["BUILD_DIGEST"]
+            and item["expired"] is False and str(source["id"]) == run
             and source["head_sha"] == ENV["GITHUB_SHA"] and source["head_branch"] == "main"
             and str(source["repository_id"]) == ENV["GITHUB_REPOSITORY_ID"]
             and source["head_repository_id"] == source["repository_id"]
@@ -60,9 +66,6 @@ def unpack(archive, folder, limit):
                 "Build archive exceeds limits")
         for member in members:
             name = member.orig_filename
-            # The shared build includes test reports. Never extract or sign them.
-            if re.fullmatch(r"TestResults/unit/[A-Za-z0-9_.-]+[.]trx", name):
-                continue
             require(re.fullmatch(FILE, name) and name.casefold() not in seen
                     and not stat.S_ISLNK(member.external_attr >> 16), "Unsafe build member")
             seen.add(name.casefold())
@@ -71,90 +74,54 @@ def unpack(archive, folder, limit):
                     target.write(block)
 
 
-def package_index(rows):
-    return {
-        row["file"]: (row["sha256"], row["metadata"]["packageId"], row["metadata"]["packageVersion"])
-        for row in rows
-    }
-
-
-def prepare(source, target, kind, identities, limit):
-    expected = set(identities)
-    require(expected and len(expected) == len(identities), "Invalid signing policy")
+def prepare(source, target, profile, limit):
+    requested = ENV["REQUESTED_VERSION"]
+    packages = {f"{p['id']}.{requested}.nupkg": p for p in profile["packages"]}
+    require(len(packages) == 2 and {path.name for path in source.iterdir()} == packages.keys(),
+            "Expected only the complete qualified pair")
     target.mkdir()
     items = []
-    versions = set()
-    for path, identity, version, metadata in list(payloads(source, expected)):
-        require(identity in expected and re.fullmatch(FILE, path.name), "Unexpected payload")
-        expected.remove(identity)
-        require(len(version) <= 80 and re.fullmatch(VERSION, version, re.ASCII), "Invalid version")
-        versions.add(version)
-        output = target / path.name
-        path.rename(output)
-        items.append({"file": output.name, "metadata": metadata, "sha256": digest(output)})
-    require(not expected and len(versions) == 1, "Missing payloads or mixed versions")
-    requested = ENV.get("REQUESTED_VERSION", "").strip().removeprefix("v")
-    require(not requested or requested in versions, "Package differs from the requested version")
-    if (source / MANIFEST).exists():
-        qualified = json.loads((source / MANIFEST).read_text(encoding="utf-8-sig"))
-        require(qualified["artifactKind"] == kind
-                and not any(k.casefold() == "signing" for k in qualified.get("artifactMetadata", {}))
-                and qualified["sourceCommitSha"] == ENV["GITHUB_SHA"]
-                and qualified["sourceRepository"].lower() == ENV["GITHUB_REPOSITORY"].lower()
-                and qualified["releaseVersion"] in versions
-                and len(qualified["artifacts"]) == len(items)
-                and package_index(qualified["artifacts"])
-                == package_index(items),
-                "Qualified manifest disagrees with the package bytes or source")
-    require(len(items) <= 64, "Atomic set exceeds signing service capacity")
+    for name, package in packages.items():
+        path = source / name
+        identity = package["id"]
+        frameworks = [member["framework"] for member in package["members"]]
+        with zipfile.ZipFile(path) as archive:
+            spec, = [e for e in archive.infolist() if e.filename.lower().endswith(".nuspec")]
+            require(spec.filename == f"{identity}.nuspec" and spec.file_size < 1024 ** 2, "Invalid nuspec")
+        batch.guard.check_package(path.read_bytes(), dict(identity=identity, frameworks=frameworks), requested)
+        metadata = {"packageId": identity, "packageVersion": requested}
+        items.append({"file": name, "metadata": metadata, "sha256": digest(path)})
+        path.rename(target / name)
     manifest = {
-        "schemaVersion": 1, "artifactKind": kind, "releaseVersion": versions.pop(),
+        "schemaVersion": 1, "artifactKind": ENV["PROFILE"], "releaseVersion": requested,
         "sourceRepository": ENV["GITHUB_REPOSITORY"], "sourceCommitSha": ENV["GITHUB_SHA"],
         "createdAt": datetime.now(timezone.utc).isoformat(), "artifacts": items,
         "artifactMetadata": {}, "evidence": [],
     }
     if ENV.get("PROMOTION") == "true":
-        require(ENV.get("SIGN_ONLY") == "false" and ENV.get("SIGNED_ONLY") == "true",
-                "Promotion requires explicit cutover and cannot be combined with sign-only")
         manifest["artifactMetadata"]["publicationDestination"] = "public"
     (target / MANIFEST).write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     require(sum(p.stat().st_size for p in target.iterdir()) <= limit, "Candidate exceeds size limit")
 
 
 def main():
-    kind = ENV["PROFILE"]
-    require(kind == "nuget-packages", "Unexpected signing profile")
-    limit = 1024 ** 3
+    profile = json.loads(Path(__file__).with_name("producer-profile.json").read_bytes(),
+                         object_pairs_hook=batch.guard.unique)
+    require(batch.digest(profile) == "a618a358e7d72ff37b74b2aa02da36b6053d4c25d09eafdee7205c27f69fa682"
+            and ENV["PROFILE"] == "nuget-packages" and ENV["GITHUB_REPOSITORY"] == profile["repository"]
+            and ENV["GITHUB_REPOSITORY_ID"] == str(profile["repository_id"])
+            and ENV["GITHUB_JOB"] == profile["job"], "Unexpected signing profile")
+    require(ENV.get("SIGNED_ONLY") == "true" and (ENV.get("SIGN_ONLY"), ENV.get("PROMOTION"))
+            in {("true", "false"), ("false", "true")}, "Choose one signed-only request mode")
+    require(batch.valid_version(ENV["REQUESTED_VERSION"], False), "Stable release version required")
+    limit = batch.guard.MAX_BYTES
     with TemporaryDirectory(dir=ENV["RUNNER_TEMP"]) as tmp:
         root = Path(tmp)
         archive = download(root, limit)
         source = root / "payload"
         source.mkdir()
         unpack(archive, source, limit)
-        prepare(source, Path(ENV["RUNNER_TEMP"]) / "candidate", kind, json.loads(ENV["IDENTITIES"]), limit)
-
-
-def payloads(source, expected):
-    import xml.etree.ElementTree as xml
-
-    for path in sorted(source.iterdir()):
-        if path.suffix.lower() != ".nupkg" or path.name.endswith(".symbols.nupkg"):
-            continue
-        with zipfile.ZipFile(path) as package:
-            entries = package.infolist()
-            require(not any(e.filename.lower() == ".signature.p7s" for e in entries),
-                    "Package already signed")
-            [entry] = [e for e in entries if e.filename.lower().endswith(".nuspec")]
-            require(entry.file_size < 1024 * 1024 and "/" not in entry.filename, "Invalid nuspec")
-            data = package.read(entry)
-            require(b"\0" not in data and b"<!DOCTYPE" not in data.upper(), "Invalid XML")
-            [node] = xml.fromstring(data).findall("{*}metadata")
-            require(len(node.findall("{*}id")) == len(node.findall("{*}version")) == 1,
-                    "Ambiguous package identity")
-            package_id = node.findtext("{*}id")
-            version = node.findtext("{*}version")
-            require(path.name == f"{package_id}.{version}.nupkg", "Package identity mismatch")
-            yield path, package_id, version, {"packageId": package_id, "packageVersion": version}
+        prepare(source, Path(ENV["RUNNER_TEMP"]) / "candidate", profile, limit)
 
 
 if __name__ == "__main__":
