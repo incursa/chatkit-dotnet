@@ -1,4 +1,4 @@
-name: Publish NuGet Packages
+name: Qualify NuGet packages
 
 on:
   push:
@@ -7,15 +7,15 @@ on:
   workflow_dispatch:
     inputs:
       request_signed_promotion:
-        description: Request separate approval to promote the signed packages to public NuGet
+        description: Reserved for reviewed inside-out promotion. Leave off for qualification.
         type: boolean
         default: false
       sign_only:
-        description: Stage an attested signing request without publishing or tagging
+        description: Reserved for reviewed inside-out signing. Leave off for qualification.
         type: boolean
         default: false
       version:
-        description: Version to publish (for manual dispatch), e.g. 1.0.12
+        description: Stable version to qualify from the source tree
         required: true
         type: string
 
@@ -31,6 +31,7 @@ jobs:
         uses: actions/checkout@v6.0.2
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Setup .NET
         uses: actions/setup-dotnet@v5.2.0
@@ -52,7 +53,7 @@ jobs:
             $env:RELEASE_TAG
           }
           if (-not $tag) {
-            throw "Manual publish requires 'version' input."
+            throw "Manual qualification requires 'version' input."
           }
           & "$env:GITHUB_WORKSPACE/scripts/release/validate-public-api-versioning.ps1" -Tag $tag
 
@@ -76,17 +77,25 @@ jobs:
           dotnet pack src/Incursa.OpenAI.ChatKit/Incursa.OpenAI.ChatKit.csproj --configuration Release --no-build --output artifacts/packages --include-symbols --include-source /p:Version=$version /p:ContinuousIntegrationBuild=true
           dotnet pack src/Incursa.OpenAI.ChatKit.AspNetCore/Incursa.OpenAI.ChatKit.AspNetCore.csproj --configuration Release --no-build --output artifacts/packages --include-symbols --include-source /p:Version=$version /p:ContinuousIntegrationBuild=true
 
-      - name: Push to NuGet
-        if: inputs.sign_only != true && inputs.request_signed_promotion != true && vars.SIGNED_RELEASES_ONLY != 'true' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+      - name: Verify the complete package pair against the Release build
+        run: python3 -I scripts/release/check-package-readmes.py artifacts/packages
+
+      # The reviewed batch ownership data supports offline verification only.
+      # A single-package guard cannot authorize this pair or prove both DLLs were signed.
+      - name: Reject signing without a reviewed two-package inside-out handoff
+        if: inputs.sign_only || inputs.request_signed_promotion
         run: |
-          dotnet nuget push artifacts/packages/*.nupkg --api-key "${{ secrets.NUGET_API_KEY }}" --source https://api.nuget.org/v3/index.json --skip-duplicate
+          echo "::error::ChatKit requires independent verification of both assembly signatures before NuGet signing. No signing candidate was submitted."
+          exit 1
 
       - name: Retain the qualified signing input
         if: inputs.sign_only || inputs.request_signed_promotion
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: qualified-packages
-          path: artifacts/packages/*.nupkg
+          path: |
+            artifacts/packages/*.nupkg
+            !artifacts/packages/*.symbols.nupkg
           if-no-files-found: error
           retention-days: 7
 
