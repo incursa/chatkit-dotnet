@@ -17,6 +17,27 @@ function Ensure-Tool {
     }
 }
 
+function Resolve-UpstreamCheckout {
+    param([string]$Path)
+
+    $hint = 'Pass -UpstreamPath or set CHATKIT_JS_PATH to the root of a local chatkit-js clone.'
+    if ([string]::IsNullOrWhiteSpace($Path)) {
+        throw "No upstream checkout configured. $hint"
+    }
+    if (-not (Test-Path -LiteralPath $Path -PathType Container)) {
+        throw "Upstream directory '$Path' does not exist. $hint"
+    }
+
+    $checkout = (Resolve-Path -LiteralPath $Path).ProviderPath
+    $inside = & git -C $checkout rev-parse --is-inside-work-tree 2>$null
+    if ($LASTEXITCODE -ne 0 -or $inside -ne 'true' -or
+        -not (Test-Path -LiteralPath (Join-Path $checkout '.git'))) {
+        throw "Upstream directory '$Path' is not a Git checkout root. $hint"
+    }
+
+    return $checkout
+}
+
 function Load-JsonFile {
     param(
         [Parameter(Mandatory)][string]$Path,

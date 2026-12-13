@@ -6,19 +6,27 @@ The same folder also hosts a separate npm sync script for the packaged ChatKit r
 
 ## Requirements
 
-- PowerShell 7 or Windows PowerShell
+- PowerShell 7
 - `git`, `gh`, `codex`, and `dotnet` must be on `PATH`
 - A clean [`Incursa.OpenAI.ChatKit`](../../src/Incursa.OpenAI.ChatKit/README.md) working tree (unless overridden with `-AllowDirty`)
-- The upstream ChatKit JS repository must be cloned at `C:\src\openai\chatkit-js` by default (configurable)
+- For JS contract checks and translation, a local clone of [ChatKit JS](https://github.com/openai/chatkit-js). The npm runtime update runs independently.
 
 ## State files
 
 - [`state.json`](state.json) (tracked): stores the upstream metadata together with the last reviewed SHA and the last translated SHA recorded by the automation.
-- [`state.local.json`](state.local.json) (ignored): tracks runtime metadata such as the last attempted SHA, the last run timestamp, and the bootstrap reviewed SHA used when this repo was empty the first time the watcher ran. This file is persisted automatically and must remain ignored.
+- The watcher creates `state.local.json` for the last attempted SHA, run timestamp and bootstrap SHAs. Keep this file [ignored](../../.gitignore).
 
-The first invocation bootstraps the state by recording the current upstream `main` SHA in [`state.local.json`](state.local.json) and exiting without translating. Rerun the script afterward to begin translating future commits.
+If there is no previous review or translation, the first translation run records the upstream SHA locally and exits. Later runs compare against that starting point.
 
 ## Running
+
+Run the examples from the repository root. For a sibling checkout, set the path once per PowerShell session.
+
+```powershell
+$env:CHATKIT_JS_PATH = (Resolve-Path ../chatkit-js).Path
+```
+
+An explicit `-UpstreamPath` overrides the environment variable in check-only and translation modes. Relative paths resolve from the calling directory. A missing path or invalid Git checkout stops the watcher before it initializes state or starts translation.
 
 - One-shot mode:
   ```
@@ -37,7 +45,7 @@ The first invocation bootstraps the state by recording the current upstream `mai
 
 - Check whether the JS upstream has moved without translating it:
   ```
-  pwsh tools/upstream-sync/Invoke-UpstreamSync.ps1 -CheckOnly
+  pwsh tools/upstream-sync/Invoke-UpstreamSync.ps1 -CheckOnly -UpstreamPath ../chatkit-js
   ```
 
   In GitHub Actions, the daily JS check uses this mode to open a standardized issue when new upstream commits are detected. If Copilot coding agent is enabled for the repository, the workflow also attempts to assign the issue to Copilot so the translation work can start automatically.

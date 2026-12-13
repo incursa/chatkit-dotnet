@@ -3,7 +3,7 @@ param(
     [int]$IntervalMinutes = 5,
     [switch]$Once,
     [switch]$CheckOnly,
-    [string]$UpstreamPath = 'C:\src\openai\chatkit-js',
+    [string]$UpstreamPath = $env:CHATKIT_JS_PATH,
     [string]$UpstreamBranch = 'main',
     [switch]$SkipPush,
     [switch]$SkipPr,
@@ -30,7 +30,10 @@ if ($IntervalMinutes -lt 1) {
     Write-SyncLog 'WARN' 'IntervalMinutes must be >= 1; using 1 minute.'
 }
 
-$RepoRoot = Split-Path -Parent $ScriptRoot
+Ensure-Tool 'git'
+$UpstreamPath = Resolve-UpstreamCheckout -Path $UpstreamPath
+
+$RepoRoot = Split-Path -Parent (Split-Path -Parent $ScriptRoot)
 Set-Location $RepoRoot
 
 $TrackedStatePath = Join-Path $ScriptRoot 'state.json'
@@ -38,7 +41,6 @@ $LocalStatePath = Join-Path $ScriptRoot 'state.local.json'
 $CodexNotesPath = Join-Path $ScriptRoot 'CODEX_TRANSLATION_NOTES.md'
 $GuidancePath = Join-Path $RepoRoot 'AGENTS.md'
 
-Ensure-Tool 'git'
 if (-not $CheckOnly) {
     Ensure-Tool 'gh'
     Ensure-Tool 'codex'
@@ -53,22 +55,6 @@ function Persist-TrackedState {
 function Persist-LocalState {
     param($State)
     Save-JsonFile -Path $LocalStatePath -Value $State
-}
-
-function Ensure-UpstreamRepo {
-    if (-not (Test-Path $UpstreamPath)) {
-        throw "Upstream path '$UpstreamPath' does not exist."
-    }
-
-    Push-Location $UpstreamPath
-    try {
-        & git rev-parse --is-inside-work-tree > $null
-        if ($LASTEXITCODE -ne 0) {
-            throw "Upstream path '$UpstreamPath' is not a git repository."
-        }
-    } finally {
-        Pop-Location
-    }
 }
 
 function Ensure-WorktreeClean {
@@ -101,7 +87,7 @@ function Reset-WorkingMain {
 }
 
 function Get-UpstreamLatestSha {
-    Push-Location $UpstreamPath
+    Push-Location -LiteralPath $UpstreamPath
     try {
         Write-SyncLog 'INFO' 'Fetching upstream changes.'
         & git fetch origin $UpstreamBranch
@@ -117,7 +103,7 @@ function Get-CommitLines {
         [Parameter(Mandatory)][string]$ToSha
     )
 
-    Push-Location $UpstreamPath
+    Push-Location -LiteralPath $UpstreamPath
     try {
         if (-not $FromSha) {
             return & git log --oneline $ToSha
@@ -135,7 +121,7 @@ function Get-UpstreamDiff {
         [Parameter(Mandatory)][string]$ToSha
     )
 
-    Push-Location $UpstreamPath
+    Push-Location -LiteralPath $UpstreamPath
     try {
         if (-not $FromSha) {
             return & git diff $ToSha
@@ -153,7 +139,7 @@ function Get-ChangedFiles {
         [Parameter(Mandatory)][string]$ToSha
     )
 
-    Push-Location $UpstreamPath
+    Push-Location -LiteralPath $UpstreamPath
     try {
         if (-not $FromSha) {
             return & git diff --name-only $ToSha
@@ -278,7 +264,9 @@ function Update-LocalMetadata {
 }
 
 function Run-SyncCycle {
-    Ensure-UpstreamRepo
+    if ($Loop) {
+        $null = Resolve-UpstreamCheckout -Path $UpstreamPath
+    }
     Ensure-WorktreeClean
     Reset-WorkingMain
 

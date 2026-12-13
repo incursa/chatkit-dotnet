@@ -446,23 +446,19 @@ The browser startup flow is:
 5. The local bundle mirrors the wrapped element's supported control methods and `chatkit.*` events on the outer Razor host.
 6. Optional browser callback registries such as `client-tool-handlers`, `entity-handlers`, and `widget-action-handler` are resolved from dotted lookup paths like `window.chatkit.clientTools`.
 
-The source repository contains both:
-
-- editable frontend source in `ClientApp/chatkit-runtime`
-- generated package assets in `wwwroot/chatkit`
-
-When the packaged ChatKit bootstrap or related npm dependencies need to move forward:
+Use Node.js 20 and npm from the repository root to verify the runtime.
+`npm ci` restores the exact dependencies in [`package-lock.json`](ClientApp/chatkit-runtime/package-lock.json).
 
 ```bash
 cd src/Incursa.OpenAI.ChatKit.AspNetCore/ClientApp/chatkit-runtime
-npm install
+npm ci
 npm test
 npm run build
 ```
 
-`<incursa-chatkit-assets />` renders both the upstream ChatKit CDN script that defines `<openai-chatkit>` and the local package bootstrap that applies your serialized Razor config with `setOptions(...)`.
+Edit the [runtime source](ClientApp/chatkit-runtime/src/entry.js) and regenerate the JavaScript and CSS with the build command above. Commit the generated files listed above with the source changes. CI compares a clean build with the checked-in bundle.
 
-Commit both the dependency file changes and the regenerated files under `wwwroot/chatkit`.
+Reserve `npm install` for intentional dependency updates. Review and commit the changes to [`package.json`](ClientApp/chatkit-runtime/package.json) and the lockfile alongside any regenerated assets after repeating the verification steps.
 
 ## Related package
 

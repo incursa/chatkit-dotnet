@@ -96,11 +96,7 @@ pwsh -File scripts/quality/validate-library-traceability.ps1
 
 GitHub Actions runs a daily JS upstream check from [`.github/workflows/chatkit-js-upstream-check.yml`](.github/workflows/chatkit-js-upstream-check.yml) and the runtime sync daily from [`.github/workflows/chatkit-runtime-upstream-sync.yml`](.github/workflows/chatkit-runtime-upstream-sync.yml). The JS check creates a GitHub issue when it detects new upstream commits so the translation can be run manually afterward.
 
-Default upstream clone path:
-
-```text
-C:\src\openai\chatkit-js
-```
+For local upstream checks, pass `-UpstreamPath` or set `CHATKIT_JS_PATH` to the root of a local ChatKit JS clone. See the [watcher instructions](tools/upstream-sync/README.md#running).
 
 ## Documentation
 
