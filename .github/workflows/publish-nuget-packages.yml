@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       request_signed_promotion:
-        description: Request separate approval of an attested public candidate
+        description: Request one central review to sign and publish to NuGet.org
         type: boolean
         default: false
       sign_only:
@@ -185,7 +185,7 @@ jobs:
           [[ "$MODE:$DESTINATION" == sign-only:sign-only || "$MODE:$DESTINATION" == request-signed-promotion:public ]]
           {
             echo '### Signing candidate'
-            echo 'Wait for the entire run, including any promotion approval, to succeed before submission.'
+            echo 'After this run succeeds, eligible publication requests go to central review. Keep these coordinates for recovery.'
             echo "Destination: $DESTINATION"
             jq -cn --arg source_repository "$GITHUB_REPOSITORY" --arg destination "$DESTINATION" \
               --arg source_run "$GITHUB_RUN_ID" --arg source_attempt "$GITHUB_RUN_ATTEMPT" \
@@ -194,7 +194,7 @@ jobs:
             sha256sum "$RUNNER_TEMP"/candidate/*
           } >> "$GITHUB_STEP_SUMMARY"
 
-  approve-signed-promotion:
+  request-signed-promotion:
     if: >-
       inputs.request_signed_promotion && !inputs.sign_only &&
       needs.construct-nuget.outputs.mode == 'request-signed-promotion' &&
@@ -205,7 +205,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: {}
-    environment: public-nuget-publish
     steps:
-      - name: Confirm approval of the attested candidate
-        run: echo 'Approved for separate public NuGet promotion review. No publication occurs in this run.'
+      - name: Request central review of the attested candidate
+        run: echo 'The central service checks eligibility after this run succeeds. Review signing and publication together there.' >> "$GITHUB_STEP_SUMMARY"
