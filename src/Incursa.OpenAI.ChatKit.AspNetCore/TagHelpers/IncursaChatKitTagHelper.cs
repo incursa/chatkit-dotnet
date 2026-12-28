@@ -92,6 +92,12 @@ public class IncursaChatKitTagHelper : IncursaChatKitTagHelperBase
     public string? EntityHandlers { get; set; }
 
     /// <summary>
+    /// Gets or sets the browser lookup path for composer command handlers.
+    /// </summary>
+    [HtmlAttributeName("command-handlers")]
+    public string? CommandHandlers { get; set; }
+
+    /// <summary>
     /// Gets or sets the browser lookup path for the widget action callback.
     /// When set, the resolved function receives <c>(action, widgetItem)</c> on every widget action.
     /// This handler runs before server-side forwarding (see <see cref="ForwardWidgetActions" />),
@@ -318,6 +324,12 @@ public class IncursaChatKitTagHelper : IncursaChatKitTagHelperBase
     public bool? EntityShowComposerMenu { get; set; }
 
     /// <summary>
+    /// Gets or sets a value indicating whether the composer slash command menu is enabled.
+    /// </summary>
+    [HtmlAttributeName("commands-enabled")]
+    public bool? CommandsEnabled { get; set; }
+
+    /// <summary>
     /// Gets or sets a value indicating whether feedback actions are enabled.
     /// </summary>
     [HtmlAttributeName("feedback-enabled")]
@@ -373,6 +385,7 @@ public class IncursaChatKitTagHelper : IncursaChatKitTagHelperBase
             InitialThread = FirstNonEmpty(InitialThread, uiOptions.InitialThread),
             ClientToolHandlers = FirstNonEmpty(ClientToolHandlers, uiOptions.ClientToolHandlers),
             EntityHandlers = FirstNonEmpty(EntityHandlers, uiOptions.EntityHandlers),
+            CommandHandlers = FirstNonEmpty(CommandHandlers, uiOptions.CommandHandlers),
             WidgetActionHandler = FirstNonEmpty(WidgetActionHandler, uiOptions.WidgetActionHandler),
             Theme = BuildThemeConfig(uiOptions),
             Header = BuildHeaderConfig(uiOptions),
@@ -385,6 +398,9 @@ public class IncursaChatKitTagHelper : IncursaChatKitTagHelperBase
                 : BuildUploadStrategyConfig(uiOptions),
             Disclaimer = BuildDisclaimerConfig(uiOptions),
             Entities = BuildEntitiesConfig(uiOptions),
+            Commands = (CommandsEnabled ?? uiOptions.Commands.Enabled) is bool enabled
+                ? new ChatKitCommandsClientConfig { Enabled = enabled }
+                : null,
             ThreadItemActions = BuildThreadItemActionsConfig(uiOptions),
             WidgetActions = new ChatKitWidgetActionsClientConfig
             {

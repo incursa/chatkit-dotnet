@@ -1,24 +1,4 @@
-function normalizeLookupPath(lookupPath) {
-  if (typeof lookupPath !== "string" || lookupPath.trim().length === 0) {
-    throw new Error("ChatKit entity handlers lookup path is required.");
-  }
-
-  const segments = lookupPath
-    .trim()
-    .split(".")
-    .map((segment) => segment.trim())
-    .filter((segment) => segment.length > 0);
-
-  if (segments.length === 0) {
-    throw new Error("ChatKit entity handlers lookup path is required.");
-  }
-
-  if (segments[0] === "window" || segments[0] === "globalThis" || segments[0] === "self") {
-    return segments.slice(1);
-  }
-
-  return segments;
-}
+import { getOptionalHandler, resolveHandlers } from "./handlerRegistry.js";
 
 function normalizeEntityData(data, context) {
   if (data == null) {
@@ -125,37 +105,8 @@ export function validateEntityPreviewResult(result) {
   };
 }
 
-function getOptionalHandler(handlers, lookupPath, handlerName) {
-  if (!(handlerName in handlers) || handlers[handlerName] == null) {
-    return undefined;
-  }
-
-  if (typeof handlers[handlerName] !== "function") {
-    throw new Error(
-      `ChatKit entity handler '${handlerName}' in '${lookupPath}' must be a function.`
-    );
-  }
-
-  return handlers[handlerName];
-}
-
 export function resolveEntityHandlers(globalScope, lookupPath) {
-  const segments = normalizeLookupPath(lookupPath);
-  let current = globalScope;
-
-  for (const segment of segments) {
-    if (current == null || typeof current !== "object" || !(segment in current)) {
-      throw new Error(`ChatKit entity handlers '${lookupPath}' were not found on the page.`);
-    }
-
-    current = current[segment];
-  }
-
-  if (current == null || typeof current !== "object" || Array.isArray(current)) {
-    throw new Error(`ChatKit entity handlers '${lookupPath}' must resolve to an object map.`);
-  }
-
-  return current;
+  return resolveHandlers(globalScope, lookupPath, "entity");
 }
 
 export function buildEntitiesOption(globalScope, lookupPath, config) {
@@ -167,9 +118,9 @@ export function buildEntitiesOption(globalScope, lookupPath, config) {
   }
 
   const handlers = resolveEntityHandlers(globalScope, lookupPath);
-  const onTagSearch = getOptionalHandler(handlers, lookupPath, "onTagSearch");
-  const onClick = getOptionalHandler(handlers, lookupPath, "onClick");
-  const onRequestPreview = getOptionalHandler(handlers, lookupPath, "onRequestPreview");
+  const onTagSearch = getOptionalHandler(handlers, lookupPath, "onTagSearch", "entity");
+  const onClick = getOptionalHandler(handlers, lookupPath, "onClick", "entity");
+  const onRequestPreview = getOptionalHandler(handlers, lookupPath, "onRequestPreview", "entity");
 
   if (!hasConfig && !onTagSearch && !onClick && !onRequestPreview) {
     return undefined;

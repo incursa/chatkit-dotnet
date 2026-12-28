@@ -78,6 +78,12 @@ namespace Incursa.OpenAI.ChatKit.AspNetCore
         public bool? ShowComposerMenu { get; set; }
     }
 
+    public sealed class ChatKitCommandsOptions
+    {
+        public ChatKitCommandsOptions() { }
+        public bool? Enabled { get; set; }
+    }
+
     public sealed class ChatKitHeaderOptions
     {
         public ChatKitHeaderOptions() { }
@@ -88,6 +94,8 @@ namespace Incursa.OpenAI.ChatKit.AspNetCore
     public sealed class ChatKitAspNetCoreOptions
     {
         public string? ClientToolHandlers { get; set; }
+        public string? CommandHandlers { get; set; }
+        public ChatKitCommandsOptions Commands { get; }
         public ChatKitDisclaimerOptions Disclaimer { get; }
         public ChatKitEntitiesOptions Entities { get; }
         public string? EntityHandlers { get; set; }
@@ -100,6 +108,8 @@ namespace Incursa.OpenAI.ChatKit.AspNetCore.TagHelpers
     public sealed class IncursaChatKitTagHelper
     {
         public string? ClientToolHandlers { get; set; }
+        public string? CommandHandlers { get; set; }
+        public bool? CommandsEnabled { get; set; }
         public bool? DisclaimerHighContrast { get; set; }
         public string? DisclaimerText { get; set; }
         public string? EntityHandlers { get; set; }

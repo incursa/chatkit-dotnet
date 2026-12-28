@@ -199,6 +199,8 @@ Mirrored events:
 - `chatkit.deeplink`
 - `chatkit.response.start`
 - `chatkit.response.end`
+- `chatkit.history.open`
+- `chatkit.history.close`
 - `chatkit.thread.change`
 - `chatkit.thread.load.start`
 - `chatkit.thread.load.end`
@@ -275,6 +277,33 @@ builder.Services.AddOpenAIChatKitApi("/api/chatkit", "contoso-domain-key", optio
 ```
 
 `composer.attachments` is omitted unless attachments are configured. When enabled, the runtime forwards the attachment limits and accepted file type map into `useChatKit(...)`. `composer.tools`, `composer.models`, and `composer.dictation` are serialized from the .NET options model without any browser-side patching.
+
+## Composer commands
+
+Set `commands-enabled="true"` on either host to enable the `/` menu with built-in actions. For custom commands, register a browser object before the host mounts and point `command-handlers` at it. Providing handlers enables the menu unless you explicitly disable it. You can also set `Commands.Enabled` and `CommandHandlers` on [`ChatKitAspNetCoreOptions`](ChatKitAspNetCoreOptions.cs).
+
+```cshtml
+<script>
+  window.chatkitCommands = {
+    async onSearch(query) {
+      const commands = [{ id: "guide", label: "Guide", group: "Documents" }];
+      return commands.filter(command => command.label.toLowerCase().includes(query.toLowerCase()));
+    },
+    async onSelect(command) {
+      return { type: "entity", entity: { id: command.id, title: command.label } };
+    }
+  };
+</script>
+<incursa-chatkit-assets />
+<incursa-chatkit-api
+    api-url="/api/chatkit"
+    domain-key="contoso-domain-key"
+    commands-enabled="true"
+    command-handlers="window.chatkitCommands">
+</incursa-chatkit-api>
+```
+
+Both callbacks are optional. Each command requires `id` and `label` and can include `description`, `icon`, and `group`. Return an entity selection to insert a tag, return `{ type: "menu", commands: [...] }` to show another menu, or return nothing after performing an action.
 
 ## Entity handlers
 
@@ -430,7 +459,9 @@ The JavaScript pieces in this package fall into two buckets:
   - [`ClientApp/chatkit-runtime/src/entry.js`](ClientApp/chatkit-runtime/src/entry.js)
   - [`ClientApp/chatkit-runtime/src/runtimeHost.js`](ClientApp/chatkit-runtime/src/runtimeHost.js)
   - [`ClientApp/chatkit-runtime/src/clientToolHandlers.js`](ClientApp/chatkit-runtime/src/clientToolHandlers.js)
+  - [`ClientApp/chatkit-runtime/src/commandHandlers.js`](ClientApp/chatkit-runtime/src/commandHandlers.js)
   - [`ClientApp/chatkit-runtime/src/entityHandlers.js`](ClientApp/chatkit-runtime/src/entityHandlers.js)
+  - [`ClientApp/chatkit-runtime/src/handlerRegistry.js`](ClientApp/chatkit-runtime/src/handlerRegistry.js)
   - [`ClientApp/chatkit-runtime/src/widgetActionHandlers.js`](ClientApp/chatkit-runtime/src/widgetActionHandlers.js)
   - [`ClientApp/chatkit-runtime/src/runtime.css`](ClientApp/chatkit-runtime/src/runtime.css)
 - Generated bundle:
@@ -444,7 +475,7 @@ The browser startup flow is:
 3. The local bundle finds each `data-incursa-chatkit-host` element rendered by the Razor tag helper.
 4. The local bundle parses `data-incursa-chatkit-config`, creates `<openai-chatkit>`, and calls `setOptions(...)`.
 5. The local bundle mirrors the wrapped element's supported control methods and `chatkit.*` events on the outer Razor host.
-6. Optional browser callback registries such as `client-tool-handlers`, `entity-handlers`, and `widget-action-handler` are resolved from dotted lookup paths like `window.chatkit.clientTools`.
+6. Optional browser callback registries such as `client-tool-handlers`, `command-handlers`, `entity-handlers`, and `widget-action-handler` are resolved from dotted lookup paths like `window.chatkit.clientTools`.
 
 Use Node.js 20 and npm from the repository root to verify the runtime.
 `npm ci` restores the exact dependencies in [`package-lock.json`](ClientApp/chatkit-runtime/package-lock.json).

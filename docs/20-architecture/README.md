@@ -67,6 +67,7 @@ Streaming requests are currently:
 - `threads.create`
 - `threads.add_user_message`
 - `threads.add_client_tool_output`
+- `threads.add_structured_input`
 - `threads.retry_after_item`
 - `threads.custom_action`
 
@@ -170,7 +171,7 @@ Attachments are split across two abstractions:
 - [`AttachmentStore<TContext>`](../../src/Incursa.OpenAI.ChatKit/Store.cs)
   - handles the create/delete workflow for the external attachment system
 
-The base server only enables `attachments.create` and `attachments.delete` when an attachment store is configured.
+The base server only enables `attachments.create` and `attachments.delete` when an attachment store is configured. Deletion resolves the attachment in the caller's context first. Both stores receive the resolved ID, and the server removes metadata only after content deletion succeeds.
 
 ## ASP.NET Core request flow
 

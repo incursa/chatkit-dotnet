@@ -529,6 +529,109 @@ public sealed class ChatKitServerRequestTests
         Assert.Contains("TranscribeAsync must be overridden", exception.Message, StringComparison.Ordinal);
     }
 
+    /// <summary>Attachment deletion uses the identifier resolved for the caller.</summary>
+    /// <intent>Prevent untrusted request identifiers from reaching either delete operation.</intent>
+    /// <scenario>LIB-CHATKIT-CORE-003</scenario>
+    /// <behavior>Both stores receive the canonical identifier after lookup in the caller's context.</behavior>
+    [Trait("Category", "Positive")]
+    [Trait("Requirement", "REQ-CHATKIT-CORE-0011")]
+    [Fact]
+    public async Task ProcessAsync_AttachmentsDelete_ResolvesCanonicalIdBeforeBothDeletes()
+    {
+        Dictionary<string, object?> context = new();
+        FileAttachment attachment = new() { Id = "canonical", Name = "file.txt", MimeType = "text/plain" };
+        RecordingStore store = new()
+        {
+            ResolveAttachment = (id, caller) =>
+            {
+                Assert.Equal("alias", id);
+                Assert.Same(context, caller);
+                return attachment;
+            },
+        };
+        RecordingFileStore files = new(store.CallLog);
+        HookServer server = new(store, attachmentStore: files);
+
+        ChatKitProcessResult result = await server.ProcessAsync(DeleteRequest("alias"), context);
+
+        Assert.Equal("{}", Encoding.UTF8.GetString(Assert.IsType<NonStreamingResult>(result).Json));
+        Assert.Equal(["Load:alias", "DeleteBytes:canonical", "DeleteMetadata:canonical"], store.CallLog);
+    }
+
+    /// <summary>Failed attachment lookups stop deletion before storage is touched.</summary>
+    /// <intent>Keep foreign, missing and unregistered identifiers away from the file store.</intent>
+    /// <scenario>LIB-CHATKIT-CORE-003</scenario>
+    /// <behavior>Lookup failures propagate without deleting content or metadata.</behavior>
+    [Trait("Category", "Negative")]
+    [Trait("Requirement", "REQ-CHATKIT-CORE-0011")]
+    [Theory]
+    [InlineData("foreign")]
+    [InlineData("missing")]
+    [InlineData("../other.txt")]
+    [InlineData("/other.txt")]
+    [InlineData("..%2Fother.txt")]
+    [InlineData("lookup-error")]
+    public async Task ProcessAsync_AttachmentsDelete_LookupFailurePreventsDeletion(string id)
+    {
+        Dictionary<string, object?> owner = new();
+        Dictionary<string, object?> context = id == "foreign" ? new() : owner;
+        FileAttachment attachment = new() { Id = "foreign", Name = "file.txt", MimeType = "text/plain" };
+        RecordingStore store = new()
+        {
+            ResolveAttachment = (requestedId, caller) =>
+            {
+                if (requestedId == attachment.Id && ReferenceEquals(caller, owner))
+                {
+                    return attachment;
+                }
+
+                if (requestedId == "lookup-error")
+                {
+                    throw new IOException();
+                }
+
+                throw new NotFoundException(requestedId);
+            },
+        };
+        HookServer server = new(store, attachmentStore: new RecordingFileStore(store.CallLog));
+
+        await Assert.ThrowsAsync(
+            id == "lookup-error" ? typeof(IOException) : typeof(NotFoundException),
+            () => server.ProcessAsync(DeleteRequest(id), context));
+        Assert.Equal([$"Load:{id}"], store.CallLog);
+        Assert.Same(attachment, await store.LoadAttachmentAsync(attachment.Id, owner));
+    }
+
+    /// <summary>Content deletion failures preserve attachment metadata.</summary>
+    /// <intent>Allow the file store to reject deletion even after a successful read.</intent>
+    /// <scenario>LIB-CHATKIT-CORE-003</scenario>
+    /// <behavior>Denied deletes and storage errors leave the descriptor readable.</behavior>
+    [Trait("Category", "Negative")]
+    [Trait("Requirement", "REQ-CHATKIT-CORE-0011")]
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ProcessAsync_AttachmentsDelete_StorageFailurePreservesMetadata(bool denied)
+    {
+        Dictionary<string, object?> context = new();
+        RecordingStore store = new();
+        FileAttachment attachment = new() { Id = "file", Name = "file.txt", MimeType = "text/plain" };
+        await store.SaveAttachmentAsync(attachment, context);
+        Exception error = denied ? new NotFoundException(attachment.Id) : new IOException();
+        HookServer server = new(store, attachmentStore: new RecordingFileStore(store.CallLog, error));
+
+        await Assert.ThrowsAsync(error.GetType(), () => server.ProcessAsync(DeleteRequest(attachment.Id), context));
+
+        Assert.Equal(["SaveAttachment:file", "DeleteBytes:file"], store.CallLog);
+        Assert.Equal(attachment, await store.LoadAttachmentAsync(attachment.Id, context));
+    }
+
+    private static byte[] DeleteRequest(string id)
+        => ChatKitJson.SerializeToUtf8Bytes<ChatKitRequest>(new AttachmentsDeleteRequest
+        {
+            Params = new AttachmentDeleteParams { AttachmentId = id },
+        });
+
     private static ThreadMetadata CreateThread(
         string id,
         DateTime createdAt,
@@ -601,8 +704,9 @@ public sealed class ChatKitServerRequestTests
             RecordingStore store,
             Func<ThreadMetadata, UserMessageItem?, Dictionary<string, object?>, CancellationToken, IAsyncEnumerable<ThreadStreamEvent>>? respond = null,
             Func<string, IReadOnlyList<string>, string, Dictionary<string, object?>, CancellationToken, Task>? addFeedback = null,
-            Func<AudioInput, Dictionary<string, object?>, CancellationToken, Task<TranscriptionResult>>? transcribe = null)
-            : base(store)
+            Func<AudioInput, Dictionary<string, object?>, CancellationToken, Task<TranscriptionResult>>? transcribe = null,
+            AttachmentStore<Dictionary<string, object?>>? attachmentStore = null)
+            : base(store, attachmentStore)
         {
             this.respond = respond;
             this.addFeedback = addFeedback;
@@ -637,11 +741,22 @@ public sealed class ChatKitServerRequestTests
                 : transcribe(audioInput, context, cancellationToken);
     }
 
+    private sealed class RecordingFileStore(List<string> calls, Exception? error = null) : AttachmentStore<Dictionary<string, object?>>
+    {
+        public override Task DeleteAttachmentAsync(string attachmentId, Dictionary<string, object?> context, CancellationToken cancellationToken = default)
+        {
+            calls.Add($"DeleteBytes:{attachmentId}");
+            return error is null ? Task.CompletedTask : Task.FromException(error);
+        }
+    }
+
     private sealed class RecordingStore : ChatKitStore<Dictionary<string, object?>>
     {
         private readonly InMemoryChatKitStore<Dictionary<string, object?>> inner = new();
 
         public List<string> CallLog { get; } = [];
+
+        public Func<string, Dictionary<string, object?>, Attachment>? ResolveAttachment { get; init; }
 
         public int? LastLoadThreadsLimit { get; private set; }
 
@@ -671,10 +786,21 @@ public sealed class ChatKitServerRequestTests
         }
 
         public override Task<Attachment> LoadAttachmentAsync(string attachmentId, Dictionary<string, object?> context, CancellationToken cancellationToken = default)
-            => inner.LoadAttachmentAsync(attachmentId, context, cancellationToken);
+        {
+            if (ResolveAttachment is null)
+            {
+                return inner.LoadAttachmentAsync(attachmentId, context, cancellationToken);
+            }
+
+            CallLog.Add($"Load:{attachmentId}");
+            return Task.FromResult(ResolveAttachment(attachmentId, context));
+        }
 
         public override Task DeleteAttachmentAsync(string attachmentId, Dictionary<string, object?> context, CancellationToken cancellationToken = default)
-            => inner.DeleteAttachmentAsync(attachmentId, context, cancellationToken);
+        {
+            CallLog.Add($"DeleteMetadata:{attachmentId}");
+            return inner.DeleteAttachmentAsync(attachmentId, context, cancellationToken);
+        }
 
         public override Task<Page<ThreadMetadata>> LoadThreadsAsync(int limit, string? after, string order, Dictionary<string, object?> context, CancellationToken cancellationToken = default)
         {

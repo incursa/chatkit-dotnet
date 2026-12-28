@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 
@@ -12,6 +13,7 @@ namespace Incursa.OpenAI.ChatKit;
 [JsonDerivedType(typeof(ClientToolCallItem), "client_tool_call")]
 [JsonDerivedType(typeof(WidgetItem), "widget")]
 [JsonDerivedType(typeof(GeneratedImageItem), "generated_image")]
+[JsonDerivedType(typeof(StructuredInputItem), "structured_input")]
 [JsonDerivedType(typeof(TaskItem), "task")]
 [JsonDerivedType(typeof(WorkflowItem), "workflow")]
 [JsonDerivedType(typeof(EndOfTurnItem), "end_of_turn")]
@@ -128,6 +130,84 @@ public sealed record GeneratedImageItem : ThreadItem
     /// Gets or sets the current generated image payload.
     /// </summary>
     public GeneratedImage? Image { get; set; }
+}
+
+/// <summary>
+/// Records the answer to a structured input question.
+/// </summary>
+public sealed record StructuredInputAnswer
+{
+    /// <summary>Gets the recorded text values.</summary>
+    public List<string> Values { get; init; } = [];
+
+    /// <summary>Gets a value indicating whether the question was skipped.</summary>
+    public bool Skipped { get; init; }
+}
+
+/// <summary>
+/// Represents one question in a structured input item.
+/// </summary>
+[JsonPolymorphic(TypeDiscriminatorPropertyName = "type")]
+[JsonDerivedType(typeof(StructuredInputMultipleChoice), "multiple_choice")]
+[JsonDerivedType(typeof(StructuredInputFreeform), "freeform")]
+public abstract record StructuredInput
+{
+    /// <summary>Gets the stable identifier used to match submitted answers.</summary>
+    public required string Id { get; init; }
+
+    /// <summary>Gets the question displayed to the user.</summary>
+    public required string Question { get; init; }
+
+    /// <summary>Gets the recorded answer, if available.</summary>
+    public StructuredInputAnswer? Answer { get; init; }
+}
+
+/// <summary>
+/// Represents a suggested answer to a multiple-choice question.
+/// </summary>
+public sealed record StructuredInputMultipleChoiceOption
+{
+    /// <summary>Gets the text submitted when this option is selected.</summary>
+    public required string Value { get; init; }
+}
+
+/// <summary>
+/// Represents a choice of suggested or custom text values.
+/// </summary>
+public sealed record StructuredInputMultipleChoice : StructuredInput
+{
+    /// <summary>Gets the suggested choices.</summary>
+    public required List<StructuredInputMultipleChoiceOption> Options { get; init; }
+
+    /// <summary>Gets a value indicating whether multiple values are allowed.</summary>
+    public bool Multiple { get; init; }
+}
+
+/// <summary>
+/// Represents a freeform text question.
+/// </summary>
+public sealed record StructuredInputFreeform : StructuredInput
+{
+    /// <summary>Gets optional supporting text for the question.</summary>
+    public string? Description { get; init; }
+}
+
+/// <summary>
+/// Requests structured input from the user.
+/// </summary>
+public sealed record StructuredInputItem : ThreadItem
+{
+    /// <summary>Gets the overall status of the request.</summary>
+    public string Status
+    {
+        get;
+        init => field = value is "pending" or "answered" or "skipped"
+            ? value
+            : throw new JsonException("Invalid structured input status.");
+    } = "pending";
+
+    /// <summary>Gets the questions in display order.</summary>
+    public required List<StructuredInput> Inputs { get; init; }
 }
 
 /// <summary>

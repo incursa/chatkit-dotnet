@@ -15,7 +15,7 @@ The ASP.NET Core package renders config-only host elements from Razor, then reli
 ## Runtime Surface Inventory
 
 - [`runtimeHost.js`](../../../src/Incursa.OpenAI.ChatKit.AspNetCore/ClientApp/chatkit-runtime/src/runtimeHost.js) parses the serialized host config, creates the inner `<openai-chatkit>` element, and bridges host behavior.
-- [`clientToolHandlers.js`](../../../src/Incursa.OpenAI.ChatKit.AspNetCore/ClientApp/chatkit-runtime/src/clientToolHandlers.js), [`entityHandlers.js`](../../../src/Incursa.OpenAI.ChatKit.AspNetCore/ClientApp/chatkit-runtime/src/entityHandlers.js), and [`widgetActionHandlers.js`](../../../src/Incursa.OpenAI.ChatKit.AspNetCore/ClientApp/chatkit-runtime/src/widgetActionHandlers.js) resolve browser registries and validate callback payloads.
+- [`clientToolHandlers.js`](../../../src/Incursa.OpenAI.ChatKit.AspNetCore/ClientApp/chatkit-runtime/src/clientToolHandlers.js), [`commandHandlers.js`](../../../src/Incursa.OpenAI.ChatKit.AspNetCore/ClientApp/chatkit-runtime/src/commandHandlers.js), [`entityHandlers.js`](../../../src/Incursa.OpenAI.ChatKit.AspNetCore/ClientApp/chatkit-runtime/src/entityHandlers.js), and [`widgetActionHandlers.js`](../../../src/Incursa.OpenAI.ChatKit.AspNetCore/ClientApp/chatkit-runtime/src/widgetActionHandlers.js) resolve browser registries and validate callback payloads.
 - [`entry.js`](../../../src/Incursa.OpenAI.ChatKit.AspNetCore/ClientApp/chatkit-runtime/src/entry.js) mounts every Razor-rendered host on page load.
 - [`wwwroot/chatkit/chatkit.js`](../../../src/Incursa.OpenAI.ChatKit.AspNetCore/wwwroot/chatkit/chatkit.js) packages the same runtime behavior for consumers.
 
@@ -38,7 +38,7 @@ Trace:
 
 ## REQ-CHATKIT-ASPNETCORE-BROWSER-0002 Resolve browser callback registries explicitly and preserve validated client-side behavior
 
-The packaged browser runtime MUST resolve dotted browser lookup paths against the page global for client-tool, entity, header-action, and widget-action callbacks, MUST throw clear runtime errors when configured handlers are missing or invalid, MUST validate entity search and preview payloads before passing them to ChatKit, and MUST invoke client widget handling before optional endpoint forwarding when both are configured.
+The packaged browser runtime MUST resolve dotted browser lookup paths against the page global for client-tool, command, entity, header-action, and widget-action callbacks, MUST throw clear runtime errors when configured handlers are missing or invalid, MUST validate command search results, command selections, entity search results, and entity previews before passing them to ChatKit, and MUST invoke client widget handling before optional endpoint forwarding when both are configured.
 
 Trace:
 - Satisfied By: `ARC-CHATKIT-ASPNETCORE-BROWSER-0001`
@@ -46,9 +46,11 @@ Trace:
 - Source Refs:
   - [`runtimeHost.js`](../../../src/Incursa.OpenAI.ChatKit.AspNetCore/ClientApp/chatkit-runtime/src/runtimeHost.js)
   - [`clientToolHandlers.js`](../../../src/Incursa.OpenAI.ChatKit.AspNetCore/ClientApp/chatkit-runtime/src/clientToolHandlers.js)
+  - [`commandHandlers.js`](../../../src/Incursa.OpenAI.ChatKit.AspNetCore/ClientApp/chatkit-runtime/src/commandHandlers.js)
   - [`entityHandlers.js`](../../../src/Incursa.OpenAI.ChatKit.AspNetCore/ClientApp/chatkit-runtime/src/entityHandlers.js)
   - [`widgetActionHandlers.js`](../../../src/Incursa.OpenAI.ChatKit.AspNetCore/ClientApp/chatkit-runtime/src/widgetActionHandlers.js)
   - [`clientToolHandlers.test.mjs`](../../../src/Incursa.OpenAI.ChatKit.AspNetCore/ClientApp/chatkit-runtime/src/clientToolHandlers.test.mjs)
+  - [`commandHandlers.test.mjs`](../../../src/Incursa.OpenAI.ChatKit.AspNetCore/ClientApp/chatkit-runtime/src/commandHandlers.test.mjs)
   - [`entityHandlers.test.mjs`](../../../src/Incursa.OpenAI.ChatKit.AspNetCore/ClientApp/chatkit-runtime/src/entityHandlers.test.mjs)
   - [`widgetActionHandlers.test.mjs`](../../../src/Incursa.OpenAI.ChatKit.AspNetCore/ClientApp/chatkit-runtime/src/widgetActionHandlers.test.mjs)
   - [`entry.test.mjs`](../../../src/Incursa.OpenAI.ChatKit.AspNetCore/ClientApp/chatkit-runtime/src/entry.test.mjs)
@@ -56,7 +58,7 @@ Trace:
 
 ## REQ-CHATKIT-ASPNETCORE-BROWSER-0003 Mirror the upstream web-component control and event surface on the rendered Razor host
 
-After mounting the inner `<openai-chatkit>` element, the packaged browser runtime MUST expose `setOptions(...)`, `focusComposer()`, `setThreadId(...)`, `sendUserMessage(...)`, `setComposerValue(...)`, `fetchUpdates()`, `sendCustomAction(...)`, `showHistory()`, and `hideHistory()` on the rendered host element, and it MUST re-dispatch the upstream `chatkit.ready`, `chatkit.error`, `chatkit.effect`, `chatkit.deeplink`, `chatkit.response.start`, `chatkit.response.end`, `chatkit.thread.change`, `chatkit.thread.load.start`, `chatkit.thread.load.end`, `chatkit.tool.change`, and `chatkit.log` events from the inner element onto that outer host.
+After mounting the inner `<openai-chatkit>` element, the packaged browser runtime MUST expose `setOptions(...)`, `focusComposer()`, `setThreadId(...)`, `sendUserMessage(...)`, `setComposerValue(...)`, `fetchUpdates()`, `sendCustomAction(...)`, `showHistory()`, and `hideHistory()` on the rendered host element, and it MUST re-dispatch the upstream `chatkit.ready`, `chatkit.error`, `chatkit.effect`, `chatkit.deeplink`, `chatkit.response.start`, `chatkit.response.end`, `chatkit.history.open`, `chatkit.history.close`, `chatkit.thread.change`, `chatkit.thread.load.start`, `chatkit.thread.load.end`, `chatkit.tool.change`, and `chatkit.log` events from the inner element onto that outer host.
 
 Trace:
 - Satisfied By: `ARC-CHATKIT-ASPNETCORE-BROWSER-0001`

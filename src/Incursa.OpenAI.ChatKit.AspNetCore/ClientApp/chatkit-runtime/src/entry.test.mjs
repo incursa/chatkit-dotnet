@@ -196,6 +196,33 @@ test("buildOptions preserves serializable config and wires callbacks without Rea
   assert.equal(typeof options.onClientTool, "function");
 });
 
+test("buildOptions combines command settings and browser callbacks", async () => {
+  const scope = {
+    chatkit: {
+      commands: {
+        async onSearch(query) {
+          return [{ id: "doc", label: query }];
+        },
+        async onSelect(command) {
+          return { type: "entity", entity: { id: command.id, title: command.label } };
+        }
+      }
+    }
+  };
+  const { commands } = buildOptions({
+    commandHandlers: "window.chatkit.commands",
+    commands: { enabled: true }
+  }, scope);
+
+  assert.equal(commands.enabled, true);
+  const results = await commands.onSearch("Document");
+  assert.deepEqual(results, [{ id: "doc", label: "Document" }]);
+  assert.deepEqual(await commands.onSelect(results[0]), {
+    type: "entity",
+    entity: { id: "doc", title: "Document" }
+  });
+});
+
 test("buildOptions forwards entities config and wires entity handler callbacks", async () => {
   const calls = [];
   const globalScope = {
@@ -512,6 +539,8 @@ test("renderHost re-dispatches upstream chatkit events on the outer host", () =>
     ["chatkit.deeplink", { name: "open_thread", data: { threadId: "thread-1" } }],
     ["chatkit.response.start", null],
     ["chatkit.response.end", null],
+    ["chatkit.history.open", null],
+    ["chatkit.history.close", null],
     ["chatkit.thread.change", { threadId: "thread-1" }],
     ["chatkit.thread.load.start", { threadId: "thread-1" }],
     ["chatkit.thread.load.end", { threadId: "thread-1" }],

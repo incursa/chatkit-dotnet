@@ -72,6 +72,61 @@ public sealed class ChatKitContractModelTests
         Assert.Equal("Ada", data?["query"]?.GetValue<string>());
     }
 
+    /// <summary>Structured input items and submissions round-trip with their wire discriminators.</summary>
+    /// <intent>Preserve question identifiers, variants and defaults across serialization.</intent>
+    /// <scenario>LIB-CHATKIT-CORE-002</scenario>
+    /// <behavior>Mixed-case identifiers remain intact and the item and submission have their respective default statuses.</behavior>
+    [Trait("Category", "Positive")]
+    [Fact]
+    public void StructuredInput_RoundTripsQuestionsAndSubmission()
+    {
+        ThreadItem item = ChatKitJson.Deserialize<ThreadItem>("""
+            {
+              "type":"structured_input", "id":"si", "thread_id":"thr", "created_at":"2026-01-01T00:00:00",
+              "inputs":[
+                {"type":"multiple_choice","id":"subject","question":"Subject?","options":[{"value":"Math"}]},
+                {"type":"freeform","id":"moreInfo","question":"Details?","description":"Optional"}
+              ]
+            }
+            """)!;
+        StructuredInputItem pending = Assert.IsType<StructuredInputItem>(ChatKitJson.Deserialize<ThreadItem>(Serialize(item)));
+        Assert.Equal("pending", pending.Status);
+        StructuredInputMultipleChoice choice = Assert.IsType<StructuredInputMultipleChoice>(pending.Inputs[0]);
+        Assert.False(choice.Multiple);
+        Assert.Equal("Math", Assert.Single(choice.Options).Value);
+        Assert.Equal("Optional", Assert.IsType<StructuredInputFreeform>(pending.Inputs[1]).Description);
+        Assert.Null(choice.Answer);
+
+        ChatKitRequest request = ChatKitJson.Deserialize<ChatKitRequest>("""
+            {
+              "type":"threads.add_structured_input",
+              "params":{"thread_id":"thr","item_id":"si","input":{"answers":{"moreInfo":{}}}}
+            }
+            """)!;
+        ThreadsAddStructuredInputRequest parsed = Assert.IsType<ThreadsAddStructuredInputRequest>(
+            ChatKitJson.DeserializeRequest(ChatKitJson.SerializeToUtf8Bytes(request)));
+        Assert.Equal("thr", parsed.Params.ThreadId);
+        Assert.Equal("si", parsed.Params.ItemId);
+        Assert.Equal("answered", parsed.Params.Input.Status);
+        StructuredInputAnswerSubmission answer = parsed.Params.Input.Answers["moreInfo"];
+        Assert.False(answer.Skipped);
+        Assert.Empty(answer.Values);
+    }
+
+    /// <summary>Invalid structured input submissions fail during deserialization.</summary>
+    /// <intent>Reject malformed answers and non-terminal statuses before resuming a response.</intent>
+    /// <scenario>LIB-CHATKIT-CORE-002</scenario>
+    /// <behavior>Pending status and null answers or values raise a JSON exception.</behavior>
+    [Trait("Category", "Negative")]
+    [Theory]
+    [InlineData("""{"status":"pending"}""")]
+    [InlineData("""{"answers":null}""")]
+    [InlineData("""{"answers":{"subject":null}}""")]
+    [InlineData("""{"answers":{"subject":{"values":null}}}""")]
+    [InlineData("""{"answers":{"subject":{"values":[null]}}}""")]
+    public void StructuredInputSubmission_RejectsInvalidPayload(string json)
+        => Assert.Throws<JsonException>(() => ChatKitJson.Deserialize<StructuredInputSubmission>(json));
+
     /// <summary>Representative request envelopes serialize with the exact upstream discriminators, default sort order, and snake-case metadata keys.</summary>
     /// <intent>Protect the public ChatKit request contract across common list, custom action, and transcription paths.</intent>
     /// <scenario>LIB-CHATKIT-CORE-002</scenario>

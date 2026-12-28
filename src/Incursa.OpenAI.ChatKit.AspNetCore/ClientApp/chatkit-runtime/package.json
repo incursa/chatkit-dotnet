@@ -4,10 +4,10 @@
   "type": "module",
   "scripts": {
     "build": "vite build",
-    "test": "node --test src/clientToolHandlers.test.mjs src/entityHandlers.test.mjs src/widgetActionHandlers.test.mjs src/entry.test.mjs"
+    "test": "node --test src/clientToolHandlers.test.mjs src/commandHandlers.test.mjs src/entityHandlers.test.mjs src/widgetActionHandlers.test.mjs src/entry.test.mjs"
   },
   "dependencies": {
-    "@openai/chatkit": "^1.7.0"
+    "@openai/chatkit": "^1.9.0"
   },
   "devDependencies": {
     "typescript": "^5.8.3",

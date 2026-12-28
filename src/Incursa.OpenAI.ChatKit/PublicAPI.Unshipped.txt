@@ -1,1 +1,136 @@
 Incursa.OpenAI.ChatKit.WidgetRoot Incursa.OpenAI.ChatKit.WidgetDefinition.Build(System.Object? state = null)
+Incursa.OpenAI.ChatKit.StructuredInput
+Incursa.OpenAI.ChatKit.StructuredInput.Answer.get -> Incursa.OpenAI.ChatKit.StructuredInputAnswer?
+Incursa.OpenAI.ChatKit.StructuredInput.Answer.init -> void
+Incursa.OpenAI.ChatKit.StructuredInput.Id.get -> string!
+Incursa.OpenAI.ChatKit.StructuredInput.Id.init -> void
+Incursa.OpenAI.ChatKit.StructuredInput.Question.get -> string!
+Incursa.OpenAI.ChatKit.StructuredInput.Question.init -> void
+Incursa.OpenAI.ChatKit.StructuredInput.StructuredInput() -> void
+Incursa.OpenAI.ChatKit.StructuredInput.StructuredInput(Incursa.OpenAI.ChatKit.StructuredInput! original) -> void
+Incursa.OpenAI.ChatKit.StructuredInputAnswer
+Incursa.OpenAI.ChatKit.StructuredInputAnswer.<Clone>$() -> Incursa.OpenAI.ChatKit.StructuredInputAnswer!
+Incursa.OpenAI.ChatKit.StructuredInputAnswer.Equals(Incursa.OpenAI.ChatKit.StructuredInputAnswer? other) -> bool
+Incursa.OpenAI.ChatKit.StructuredInputAnswer.Skipped.get -> bool
+Incursa.OpenAI.ChatKit.StructuredInputAnswer.Skipped.init -> void
+Incursa.OpenAI.ChatKit.StructuredInputAnswer.StructuredInputAnswer() -> void
+Incursa.OpenAI.ChatKit.StructuredInputAnswer.Values.get -> System.Collections.Generic.List<string!>!
+Incursa.OpenAI.ChatKit.StructuredInputAnswer.Values.init -> void
+Incursa.OpenAI.ChatKit.StructuredInputAnswerSubmission
+Incursa.OpenAI.ChatKit.StructuredInputAnswerSubmission.<Clone>$() -> Incursa.OpenAI.ChatKit.StructuredInputAnswerSubmission!
+Incursa.OpenAI.ChatKit.StructuredInputAnswerSubmission.Equals(Incursa.OpenAI.ChatKit.StructuredInputAnswerSubmission? other) -> bool
+Incursa.OpenAI.ChatKit.StructuredInputAnswerSubmission.Skipped.get -> bool
+Incursa.OpenAI.ChatKit.StructuredInputAnswerSubmission.Skipped.init -> void
+Incursa.OpenAI.ChatKit.StructuredInputAnswerSubmission.StructuredInputAnswerSubmission() -> void
+Incursa.OpenAI.ChatKit.StructuredInputAnswerSubmission.Values.get -> System.Collections.Generic.List<string!>!
+Incursa.OpenAI.ChatKit.StructuredInputAnswerSubmission.Values.init -> void
+Incursa.OpenAI.ChatKit.StructuredInputFreeform
+Incursa.OpenAI.ChatKit.StructuredInputFreeform.Description.get -> string?
+Incursa.OpenAI.ChatKit.StructuredInputFreeform.Description.init -> void
+Incursa.OpenAI.ChatKit.StructuredInputFreeform.Equals(Incursa.OpenAI.ChatKit.StructuredInputFreeform? other) -> bool
+Incursa.OpenAI.ChatKit.StructuredInputFreeform.StructuredInputFreeform() -> void
+Incursa.OpenAI.ChatKit.StructuredInputItem
+Incursa.OpenAI.ChatKit.StructuredInputItem.Equals(Incursa.OpenAI.ChatKit.StructuredInputItem? other) -> bool
+Incursa.OpenAI.ChatKit.StructuredInputItem.Inputs.get -> System.Collections.Generic.List<Incursa.OpenAI.ChatKit.StructuredInput!>!
+Incursa.OpenAI.ChatKit.StructuredInputItem.Inputs.init -> void
+Incursa.OpenAI.ChatKit.StructuredInputItem.Status.get -> string!
+Incursa.OpenAI.ChatKit.StructuredInputItem.Status.init -> void
+Incursa.OpenAI.ChatKit.StructuredInputItem.StructuredInputItem() -> void
+Incursa.OpenAI.ChatKit.StructuredInputMultipleChoice
+Incursa.OpenAI.ChatKit.StructuredInputMultipleChoice.Equals(Incursa.OpenAI.ChatKit.StructuredInputMultipleChoice? other) -> bool
+Incursa.OpenAI.ChatKit.StructuredInputMultipleChoice.Multiple.get -> bool
+Incursa.OpenAI.ChatKit.StructuredInputMultipleChoice.Multiple.init -> void
+Incursa.OpenAI.ChatKit.StructuredInputMultipleChoice.Options.get -> System.Collections.Generic.List<Incursa.OpenAI.ChatKit.StructuredInputMultipleChoiceOption!>!
+Incursa.OpenAI.ChatKit.StructuredInputMultipleChoice.Options.init -> void
+Incursa.OpenAI.ChatKit.StructuredInputMultipleChoice.StructuredInputMultipleChoice() -> void
+Incursa.OpenAI.ChatKit.StructuredInputMultipleChoiceOption
+Incursa.OpenAI.ChatKit.StructuredInputMultipleChoiceOption.<Clone>$() -> Incursa.OpenAI.ChatKit.StructuredInputMultipleChoiceOption!
+Incursa.OpenAI.ChatKit.StructuredInputMultipleChoiceOption.Equals(Incursa.OpenAI.ChatKit.StructuredInputMultipleChoiceOption? other) -> bool
+Incursa.OpenAI.ChatKit.StructuredInputMultipleChoiceOption.StructuredInputMultipleChoiceOption() -> void
+Incursa.OpenAI.ChatKit.StructuredInputMultipleChoiceOption.Value.get -> string!
+Incursa.OpenAI.ChatKit.StructuredInputMultipleChoiceOption.Value.init -> void
+Incursa.OpenAI.ChatKit.StructuredInputSubmission
+Incursa.OpenAI.ChatKit.StructuredInputSubmission.<Clone>$() -> Incursa.OpenAI.ChatKit.StructuredInputSubmission!
+Incursa.OpenAI.ChatKit.StructuredInputSubmission.Answers.get -> System.Collections.Generic.Dictionary<string!, Incursa.OpenAI.ChatKit.StructuredInputAnswerSubmission!>!
+Incursa.OpenAI.ChatKit.StructuredInputSubmission.Answers.init -> void
+Incursa.OpenAI.ChatKit.StructuredInputSubmission.Equals(Incursa.OpenAI.ChatKit.StructuredInputSubmission? other) -> bool
+Incursa.OpenAI.ChatKit.StructuredInputSubmission.Status.get -> string!
+Incursa.OpenAI.ChatKit.StructuredInputSubmission.Status.init -> void
+Incursa.OpenAI.ChatKit.StructuredInputSubmission.StructuredInputSubmission() -> void
+Incursa.OpenAI.ChatKit.ThreadAddStructuredInputParams
+Incursa.OpenAI.ChatKit.ThreadAddStructuredInputParams.<Clone>$() -> Incursa.OpenAI.ChatKit.ThreadAddStructuredInputParams!
+Incursa.OpenAI.ChatKit.ThreadAddStructuredInputParams.Equals(Incursa.OpenAI.ChatKit.ThreadAddStructuredInputParams? other) -> bool
+Incursa.OpenAI.ChatKit.ThreadAddStructuredInputParams.Input.get -> Incursa.OpenAI.ChatKit.StructuredInputSubmission!
+Incursa.OpenAI.ChatKit.ThreadAddStructuredInputParams.Input.init -> void
+Incursa.OpenAI.ChatKit.ThreadAddStructuredInputParams.ItemId.get -> string!
+Incursa.OpenAI.ChatKit.ThreadAddStructuredInputParams.ItemId.init -> void
+Incursa.OpenAI.ChatKit.ThreadAddStructuredInputParams.ThreadAddStructuredInputParams() -> void
+Incursa.OpenAI.ChatKit.ThreadAddStructuredInputParams.ThreadId.get -> string!
+Incursa.OpenAI.ChatKit.ThreadAddStructuredInputParams.ThreadId.init -> void
+Incursa.OpenAI.ChatKit.ThreadsAddStructuredInputRequest
+Incursa.OpenAI.ChatKit.ThreadsAddStructuredInputRequest.Equals(Incursa.OpenAI.ChatKit.ThreadsAddStructuredInputRequest? other) -> bool
+Incursa.OpenAI.ChatKit.ThreadsAddStructuredInputRequest.Params.get -> Incursa.OpenAI.ChatKit.ThreadAddStructuredInputParams!
+Incursa.OpenAI.ChatKit.ThreadsAddStructuredInputRequest.Params.init -> void
+Incursa.OpenAI.ChatKit.ThreadsAddStructuredInputRequest.ThreadsAddStructuredInputRequest() -> void
+abstract Incursa.OpenAI.ChatKit.StructuredInput.<Clone>$() -> Incursa.OpenAI.ChatKit.StructuredInput!
+override Incursa.OpenAI.ChatKit.StructuredInput.Equals(object? obj) -> bool
+override Incursa.OpenAI.ChatKit.StructuredInput.GetHashCode() -> int
+override Incursa.OpenAI.ChatKit.StructuredInput.ToString() -> string!
+override Incursa.OpenAI.ChatKit.StructuredInputAnswer.Equals(object? obj) -> bool
+override Incursa.OpenAI.ChatKit.StructuredInputAnswer.GetHashCode() -> int
+override Incursa.OpenAI.ChatKit.StructuredInputAnswer.ToString() -> string!
+override Incursa.OpenAI.ChatKit.StructuredInputAnswerSubmission.Equals(object? obj) -> bool
+override Incursa.OpenAI.ChatKit.StructuredInputAnswerSubmission.GetHashCode() -> int
+override Incursa.OpenAI.ChatKit.StructuredInputAnswerSubmission.ToString() -> string!
+override Incursa.OpenAI.ChatKit.StructuredInputFreeform.<Clone>$() -> Incursa.OpenAI.ChatKit.StructuredInputFreeform!
+override Incursa.OpenAI.ChatKit.StructuredInputFreeform.Equals(object? obj) -> bool
+override Incursa.OpenAI.ChatKit.StructuredInputFreeform.GetHashCode() -> int
+override Incursa.OpenAI.ChatKit.StructuredInputFreeform.ToString() -> string!
+override Incursa.OpenAI.ChatKit.StructuredInputItem.<Clone>$() -> Incursa.OpenAI.ChatKit.StructuredInputItem!
+override Incursa.OpenAI.ChatKit.StructuredInputItem.Equals(object? obj) -> bool
+override Incursa.OpenAI.ChatKit.StructuredInputItem.GetHashCode() -> int
+override Incursa.OpenAI.ChatKit.StructuredInputItem.ToString() -> string!
+override Incursa.OpenAI.ChatKit.StructuredInputMultipleChoice.<Clone>$() -> Incursa.OpenAI.ChatKit.StructuredInputMultipleChoice!
+override Incursa.OpenAI.ChatKit.StructuredInputMultipleChoice.Equals(object? obj) -> bool
+override Incursa.OpenAI.ChatKit.StructuredInputMultipleChoice.GetHashCode() -> int
+override Incursa.OpenAI.ChatKit.StructuredInputMultipleChoice.ToString() -> string!
+override Incursa.OpenAI.ChatKit.StructuredInputMultipleChoiceOption.Equals(object? obj) -> bool
+override Incursa.OpenAI.ChatKit.StructuredInputMultipleChoiceOption.GetHashCode() -> int
+override Incursa.OpenAI.ChatKit.StructuredInputMultipleChoiceOption.ToString() -> string!
+override Incursa.OpenAI.ChatKit.StructuredInputSubmission.Equals(object? obj) -> bool
+override Incursa.OpenAI.ChatKit.StructuredInputSubmission.GetHashCode() -> int
+override Incursa.OpenAI.ChatKit.StructuredInputSubmission.ToString() -> string!
+override Incursa.OpenAI.ChatKit.ThreadAddStructuredInputParams.Equals(object? obj) -> bool
+override Incursa.OpenAI.ChatKit.ThreadAddStructuredInputParams.GetHashCode() -> int
+override Incursa.OpenAI.ChatKit.ThreadAddStructuredInputParams.ToString() -> string!
+override Incursa.OpenAI.ChatKit.ThreadsAddStructuredInputRequest.<Clone>$() -> Incursa.OpenAI.ChatKit.ThreadsAddStructuredInputRequest!
+override Incursa.OpenAI.ChatKit.ThreadsAddStructuredInputRequest.Equals(object? obj) -> bool
+override Incursa.OpenAI.ChatKit.ThreadsAddStructuredInputRequest.GetHashCode() -> int
+override Incursa.OpenAI.ChatKit.ThreadsAddStructuredInputRequest.ToString() -> string!
+override sealed Incursa.OpenAI.ChatKit.StructuredInputFreeform.Equals(Incursa.OpenAI.ChatKit.StructuredInput? other) -> bool
+override sealed Incursa.OpenAI.ChatKit.StructuredInputItem.Equals(Incursa.OpenAI.ChatKit.ThreadItem? other) -> bool
+override sealed Incursa.OpenAI.ChatKit.StructuredInputMultipleChoice.Equals(Incursa.OpenAI.ChatKit.StructuredInput? other) -> bool
+override sealed Incursa.OpenAI.ChatKit.ThreadsAddStructuredInputRequest.Equals(Incursa.OpenAI.ChatKit.ChatKitRequest? other) -> bool
+static Incursa.OpenAI.ChatKit.StructuredInput.operator !=(Incursa.OpenAI.ChatKit.StructuredInput? left, Incursa.OpenAI.ChatKit.StructuredInput? right) -> bool
+static Incursa.OpenAI.ChatKit.StructuredInput.operator ==(Incursa.OpenAI.ChatKit.StructuredInput? left, Incursa.OpenAI.ChatKit.StructuredInput? right) -> bool
+static Incursa.OpenAI.ChatKit.StructuredInputAnswer.operator !=(Incursa.OpenAI.ChatKit.StructuredInputAnswer? left, Incursa.OpenAI.ChatKit.StructuredInputAnswer? right) -> bool
+static Incursa.OpenAI.ChatKit.StructuredInputAnswer.operator ==(Incursa.OpenAI.ChatKit.StructuredInputAnswer? left, Incursa.OpenAI.ChatKit.StructuredInputAnswer? right) -> bool
+static Incursa.OpenAI.ChatKit.StructuredInputAnswerSubmission.operator !=(Incursa.OpenAI.ChatKit.StructuredInputAnswerSubmission? left, Incursa.OpenAI.ChatKit.StructuredInputAnswerSubmission? right) -> bool
+static Incursa.OpenAI.ChatKit.StructuredInputAnswerSubmission.operator ==(Incursa.OpenAI.ChatKit.StructuredInputAnswerSubmission? left, Incursa.OpenAI.ChatKit.StructuredInputAnswerSubmission? right) -> bool
+static Incursa.OpenAI.ChatKit.StructuredInputFreeform.operator !=(Incursa.OpenAI.ChatKit.StructuredInputFreeform? left, Incursa.OpenAI.ChatKit.StructuredInputFreeform? right) -> bool
+static Incursa.OpenAI.ChatKit.StructuredInputFreeform.operator ==(Incursa.OpenAI.ChatKit.StructuredInputFreeform? left, Incursa.OpenAI.ChatKit.StructuredInputFreeform? right) -> bool
+static Incursa.OpenAI.ChatKit.StructuredInputItem.operator !=(Incursa.OpenAI.ChatKit.StructuredInputItem? left, Incursa.OpenAI.ChatKit.StructuredInputItem? right) -> bool
+static Incursa.OpenAI.ChatKit.StructuredInputItem.operator ==(Incursa.OpenAI.ChatKit.StructuredInputItem? left, Incursa.OpenAI.ChatKit.StructuredInputItem? right) -> bool
+static Incursa.OpenAI.ChatKit.StructuredInputMultipleChoice.operator !=(Incursa.OpenAI.ChatKit.StructuredInputMultipleChoice? left, Incursa.OpenAI.ChatKit.StructuredInputMultipleChoice? right) -> bool
+static Incursa.OpenAI.ChatKit.StructuredInputMultipleChoice.operator ==(Incursa.OpenAI.ChatKit.StructuredInputMultipleChoice? left, Incursa.OpenAI.ChatKit.StructuredInputMultipleChoice? right) -> bool
+static Incursa.OpenAI.ChatKit.StructuredInputMultipleChoiceOption.operator !=(Incursa.OpenAI.ChatKit.StructuredInputMultipleChoiceOption? left, Incursa.OpenAI.ChatKit.StructuredInputMultipleChoiceOption? right) -> bool
+static Incursa.OpenAI.ChatKit.StructuredInputMultipleChoiceOption.operator ==(Incursa.OpenAI.ChatKit.StructuredInputMultipleChoiceOption? left, Incursa.OpenAI.ChatKit.StructuredInputMultipleChoiceOption? right) -> bool
+static Incursa.OpenAI.ChatKit.StructuredInputSubmission.operator !=(Incursa.OpenAI.ChatKit.StructuredInputSubmission? left, Incursa.OpenAI.ChatKit.StructuredInputSubmission? right) -> bool
+static Incursa.OpenAI.ChatKit.StructuredInputSubmission.operator ==(Incursa.OpenAI.ChatKit.StructuredInputSubmission? left, Incursa.OpenAI.ChatKit.StructuredInputSubmission? right) -> bool
+static Incursa.OpenAI.ChatKit.ThreadAddStructuredInputParams.operator !=(Incursa.OpenAI.ChatKit.ThreadAddStructuredInputParams? left, Incursa.OpenAI.ChatKit.ThreadAddStructuredInputParams? right) -> bool
+static Incursa.OpenAI.ChatKit.ThreadAddStructuredInputParams.operator ==(Incursa.OpenAI.ChatKit.ThreadAddStructuredInputParams? left, Incursa.OpenAI.ChatKit.ThreadAddStructuredInputParams? right) -> bool
+static Incursa.OpenAI.ChatKit.ThreadsAddStructuredInputRequest.operator !=(Incursa.OpenAI.ChatKit.ThreadsAddStructuredInputRequest? left, Incursa.OpenAI.ChatKit.ThreadsAddStructuredInputRequest? right) -> bool
+static Incursa.OpenAI.ChatKit.ThreadsAddStructuredInputRequest.operator ==(Incursa.OpenAI.ChatKit.ThreadsAddStructuredInputRequest? left, Incursa.OpenAI.ChatKit.ThreadsAddStructuredInputRequest? right) -> bool
+virtual Incursa.OpenAI.ChatKit.StructuredInput.EqualityContract.get -> System.Type!
+virtual Incursa.OpenAI.ChatKit.StructuredInput.Equals(Incursa.OpenAI.ChatKit.StructuredInput? other) -> bool
+virtual Incursa.OpenAI.ChatKit.StructuredInput.PrintMembers(System.Text.StringBuilder! builder) -> bool
