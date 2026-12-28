@@ -32,6 +32,8 @@ Supported request discriminators currently defined in [`ChatKitRequest`](../../s
   - append a user message and stream the assistant turn
 - `threads.add_client_tool_output`
   - complete the most recent pending client tool call and continue the assistant turn
+- `threads.add_structured_input`
+  - replace a pending structured input item with its answers or skipped status and continue the assistant turn
 - `threads.custom_action`
   - invoke async widget action handling and stream events
 - `threads.sync_custom_action`
@@ -55,7 +57,7 @@ Supported request discriminators currently defined in [`ChatKitRequest`](../../s
 - `attachments.create`
   - create an attachment via the configured attachment store
 - `attachments.delete`
-  - delete an attachment via the configured attachment store
+  - resolve the attachment for the caller and use its stored ID to delete content followed by metadata
 
 ### Input operations
 
@@ -101,6 +103,7 @@ Important model groups in the core package:
 - [`UserMessageItem`](../../src/Incursa.OpenAI.ChatKit/ChatKitItems.cs)
 - [`AssistantMessageItem`](../../src/Incursa.OpenAI.ChatKit/ChatKitItems.cs)
 - [`ClientToolCallItem`](../../src/Incursa.OpenAI.ChatKit/ChatKitItems.cs)
+- [`StructuredInputItem`](../../src/Incursa.OpenAI.ChatKit/ChatKitItems.cs)
 - [`WidgetItem`](../../src/Incursa.OpenAI.ChatKit/ChatKitItems.cs)
 - [`GeneratedImageItem`](../../src/Incursa.OpenAI.ChatKit/ChatKitItems.cs)
 - [`TaskItem`](../../src/Incursa.OpenAI.ChatKit/ChatKitItems.cs)
@@ -175,7 +178,7 @@ The browser-facing options surface in [`ChatKitAspNetCoreOptions`](../../src/Inc
 - host defaults
   - `DefaultHeight`, `Locale`, `FrameTitle`, `InitialThread`
 - callback lookup paths
-  - `ClientToolHandlers`, `EntityHandlers`, `WidgetActionHandler`
+  - `ClientToolHandlers`, `CommandHandlers`, `EntityHandlers`, `WidgetActionHandler`
 - forwarding policy
   - `ForwardWidgetActions`
 - theme
@@ -194,6 +197,8 @@ The browser-facing options surface in [`ChatKitAspNetCoreOptions`](../../src/Inc
   - text and high-contrast flag
 - entities
   - composer menu visibility
+- commands
+  - slash command menu availability
 - thread item actions
   - feedback and retry flags
 

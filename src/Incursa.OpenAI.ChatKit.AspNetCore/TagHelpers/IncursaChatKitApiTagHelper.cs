@@ -60,6 +60,7 @@ public sealed class IncursaChatKitApiTagHelper : IncursaChatKitTagHelper
             InitialThread = config.InitialThread,
             ClientToolHandlers = config.ClientToolHandlers,
             EntityHandlers = config.EntityHandlers,
+            CommandHandlers = config.CommandHandlers,
             WidgetActionHandler = config.WidgetActionHandler,
             Theme = config.Theme,
             Header = config.Header,
@@ -70,6 +71,7 @@ public sealed class IncursaChatKitApiTagHelper : IncursaChatKitTagHelper
             UploadStrategy = config.UploadStrategy,
             Disclaimer = config.Disclaimer,
             Entities = config.Entities,
+            Commands = config.Commands,
             ThreadItemActions = config.ThreadItemActions,
             WidgetActions = config.WidgetActions,
         };

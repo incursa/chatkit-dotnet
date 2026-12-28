@@ -50,7 +50,7 @@ Trace:
 
 ## REQ-CHATKIT-CORE-0003 Support the approved request inventory and reject unsupported request kinds
 
-The runtime MUST accept the translated request inventory of `threads.get_by_id`, `threads.create`, `threads.list`, `threads.add_user_message`, `threads.add_client_tool_output`, `threads.custom_action`, `threads.sync_custom_action`, `threads.retry_after_item`, `items.feedback`, `attachments.delete`, `attachments.create`, `input.transcribe`, `items.list`, `threads.update`, and `threads.delete`, and it MUST reject request kinds outside that inventory instead of treating them as implicit no-ops.
+The runtime MUST accept the translated request inventory of `threads.get_by_id`, `threads.create`, `threads.list`, `threads.add_user_message`, `threads.add_client_tool_output`, `threads.add_structured_input`, `threads.custom_action`, `threads.sync_custom_action`, `threads.retry_after_item`, `items.feedback`, `attachments.delete`, `attachments.create`, `input.transcribe`, `items.list`, `threads.update`, and `threads.delete`, and it MUST reject request kinds outside that inventory instead of treating them as implicit no-ops.
 
 Trace:
 - Satisfied By: `ARC-CHATKIT-CORE-0001`
@@ -62,7 +62,7 @@ Trace:
 
 ## REQ-CHATKIT-CORE-0004 Classify request results by transport mode without mixing streaming and JSON flows
 
-`ChatKitServer<TContext>.ProcessAsync(...)` MUST deserialize the incoming request, classify `threads.create`, `threads.add_user_message`, `threads.add_client_tool_output`, `threads.retry_after_item`, and `threads.custom_action` as streaming operations, classify the remaining supported requests as non-streaming operations, and return either a JSON payload or an SSE-ready byte sequence without fabricating the other transport shape for that operation.
+`ChatKitServer<TContext>.ProcessAsync(...)` MUST deserialize the incoming request, classify `threads.create`, `threads.add_user_message`, `threads.add_client_tool_output`, `threads.add_structured_input`, `threads.retry_after_item`, and `threads.custom_action` as streaming operations, classify the remaining supported requests as non-streaming operations, and return either a JSON payload or an SSE-ready byte sequence without fabricating the other transport shape for that operation.
 
 Trace:
 - Satisfied By: `ARC-CHATKIT-CORE-0001`
@@ -143,7 +143,7 @@ Trace:
 
 ## REQ-CHATKIT-CORE-0011 Gate attachment operations on explicit attachment-store support and persist them consistently
 
-Attachment creation and deletion MUST require an `AttachmentStore<TContext>`, MUST persist created attachments through both the external attachment store and the ChatKit store boundary, MUST delete attachments from both boundaries on removal, and MUST persist message attachments before their owning user message is added to a thread so later server logic sees fully materialized conversation state.
+Attachment creation and deletion MUST require an `AttachmentStore<TContext>`, MUST persist created attachments through both the external attachment store and the ChatKit store boundary, MUST resolve attachments in the caller's context and use the stored ID to delete content before metadata, and MUST persist message attachments before their owning user message is added to a thread so later server logic sees fully materialized conversation state.
 
 Trace:
 - Satisfied By: `ARC-CHATKIT-CORE-0001`

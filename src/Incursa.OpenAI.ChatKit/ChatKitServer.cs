@@ -162,6 +162,7 @@ public abstract class ChatKitServer<TContext>
         => request is ThreadsCreateRequest
             or ThreadsAddUserMessageRequest
             or ThreadsAddClientToolOutputRequest
+            or ThreadsAddStructuredInputRequest
             or ThreadsRetryAfterItemRequest
             or ThreadsCustomActionRequest;
 
@@ -200,9 +201,13 @@ public abstract class ChatKitServer<TContext>
                     return Serialize(attachment);
                 }
             case AttachmentsDeleteRequest deleteAttachment:
-                await GetAttachmentStore().DeleteAttachmentAsync(deleteAttachment.Params.AttachmentId, context, cancellationToken).ConfigureAwait(false);
-                await Store.DeleteAttachmentAsync(deleteAttachment.Params.AttachmentId, context, cancellationToken).ConfigureAwait(false);
-                return Serialize(new JsonObject());
+                {
+                    AttachmentStore<TContext> attachmentStore = GetAttachmentStore();
+                    Attachment attachment = await Store.LoadAttachmentAsync(deleteAttachment.Params.AttachmentId, context, cancellationToken).ConfigureAwait(false);
+                    await attachmentStore.DeleteAttachmentAsync(attachment.Id, context, cancellationToken).ConfigureAwait(false);
+                    await Store.DeleteAttachmentAsync(attachment.Id, context, cancellationToken).ConfigureAwait(false);
+                    return Serialize(new JsonObject());
+                }
             case InputTranscribeRequest transcribeRequest:
                 {
                     AudioInput audio = new()
@@ -308,6 +313,29 @@ public abstract class ChatKitServer<TContext>
                     }
                     yield break;
                 }
+            case ThreadsAddStructuredInputRequest structuredInput:
+                {
+                    ThreadAddStructuredInputParams parameters = structuredInput.Params;
+                    ThreadMetadata thread = await Store.LoadThreadAsync(parameters.ThreadId, context, cancellationToken).ConfigureAwait(false);
+                    StructuredInputItem item = await Store.LoadItemAsync(parameters.ThreadId, parameters.ItemId, context, cancellationToken).ConfigureAwait(false) as StructuredInputItem
+                        ?? throw new InvalidOperationException($"Item {parameters.ItemId} is not a StructuredInputItem.");
+                    StructuredInputItem updated = ApplyStructuredInputSubmission(item, parameters.Input);
+
+                    async IAsyncEnumerable<ThreadStreamEvent> ResumeAsync([System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
+                    {
+                        yield return new ThreadItemReplacedEvent { Item = updated };
+                        await foreach (ThreadStreamEvent response in RespondAsync(thread, null, context, ct).ConfigureAwait(false))
+                        {
+                            yield return response;
+                        }
+                    }
+
+                    await foreach (ThreadStreamEvent @event in ProcessEventsAsync(thread, context, ResumeAsync, cancellationToken).ConfigureAwait(false))
+                    {
+                        yield return @event;
+                    }
+                    yield break;
+                }
             case ThreadsRetryAfterItemRequest retryRequest:
                 {
                     ThreadMetadata thread = await Store.LoadThreadAsync(retryRequest.Params.ThreadId, context, cancellationToken).ConfigureAwait(false);
@@ -359,6 +387,49 @@ public abstract class ChatKitServer<TContext>
             default:
                 throw new InvalidOperationException($"Unsupported streaming request type {request.GetType().Name}.");
         }
+    }
+
+    private static StructuredInputItem ApplyStructuredInputSubmission(StructuredInputItem item, StructuredInputSubmission submission)
+    {
+        if (!string.Equals(item.Status, "pending", StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException($"Structured input item {item.Id} is not pending.");
+        }
+
+        string[] unknownIds = submission.Answers.Keys
+            .Except(item.Inputs.Select(input => input.Id), StringComparer.Ordinal)
+            .Order(StringComparer.Ordinal)
+            .ToArray();
+        if (unknownIds.Length > 0)
+        {
+            System.Diagnostics.Trace.TraceWarning($"Structured input item {item.Id} ignored unknown question IDs: {string.Join(", ", unknownIds)}");
+        }
+
+        List<StructuredInput> inputs = [];
+        foreach (StructuredInput question in item.Inputs)
+        {
+            StructuredInputAnswer answer;
+            if (string.Equals(submission.Status, "skipped", StringComparison.Ordinal)
+                || !submission.Answers.TryGetValue(question.Id, out StructuredInputAnswerSubmission? submitted)
+                || submitted.Skipped
+                || submitted.Values.Count == 0)
+            {
+                answer = new StructuredInputAnswer { Skipped = true };
+            }
+            else
+            {
+                answer = new StructuredInputAnswer
+                {
+                    Values = question is StructuredInputMultipleChoice { Multiple: false } ? [submitted.Values[0]] : [.. submitted.Values],
+                };
+            }
+
+            inputs.Add(question is StructuredInputMultipleChoice choice
+                ? choice with { Answer = answer, Options = [.. choice.Options] }
+                : question with { Answer = answer });
+        }
+
+        return item with { Status = submission.Status, Inputs = inputs };
     }
 
     private async Task<SyncCustomActionResponse> ProcessSyncCustomActionAsync(ThreadsSyncCustomActionRequest request, TContext context, CancellationToken cancellationToken)

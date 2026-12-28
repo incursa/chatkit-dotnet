@@ -358,6 +358,138 @@ public sealed class ChatKitCoreLifecycleTests
         Assert.Contains("threads.sync_custom_action requires a widget sender item", exception.Message, StringComparison.Ordinal);
     }
 
+    /// <summary>Structured input replaces the pending item before the response resumes.</summary>
+    /// <intent>Keep the streamed transcript and the stored answers in sync.</intent>
+    /// <scenario>LIB-CHATKIT-CORE-003</scenario>
+    /// <behavior>Custom and multiple values survive, single choices are truncated, and missing or skipped answers are recorded as skipped.</behavior>
+    [Trait("Category", "Positive")]
+    [Theory]
+    [InlineData("answered")]
+    [InlineData("skipped")]
+    public async Task ProcessAsync_ThreadsAddStructuredInput_ReplacesItemBeforeResuming(string status)
+    {
+        Dictionary<string, object?> context = new();
+        InMemoryChatKitStore<Dictionary<string, object?>> store = new();
+        ThreadMetadata thread = await SeedThreadAsync(store, context, "thr_input");
+        StructuredInputItem pending = new()
+        {
+            Id = "si_1",
+            ThreadId = thread.Id,
+            CreatedAt = ChatKitClock.Now(),
+            Inputs =
+            [
+                new StructuredInputMultipleChoice
+                {
+                    Id = "subject",
+                    Question = "Subject?",
+                    Options = [new() { Value = "Math" }],
+                },
+                new StructuredInputMultipleChoice
+                {
+                    Id = "topics",
+                    Question = "Topics?",
+                    Options = [new() { Value = "A" }, new() { Value = "B" }],
+                    Multiple = true,
+                },
+                new StructuredInputFreeform { Id = "moreInfo", Question = "Details?" },
+                new StructuredInputFreeform { Id = "missing", Question = "Missing?" },
+                new StructuredInputFreeform { Id = "empty", Question = "Empty?" },
+                new StructuredInputFreeform { Id = "skip", Question = "Skip?" },
+            ],
+        };
+        await store.AddThreadItemAsync(thread.Id, pending, context);
+        StructuredInputItem? observed = null;
+        DelegateServer server = new(store, attachmentStore: null, ResumeAsync);
+        string request = $$$"""
+            {
+              "type": "threads.add_structured_input",
+              "params": {
+                "thread_id": "thr_input", "item_id": "si_1",
+                "input": {
+                  "status": "{{{status}}}",
+                  "answers": {
+                    "subject": { "values": ["Custom", "Math"] },
+                    "topics": { "values": ["A", "B"] },
+                    "moreInfo": { "values": ["Group work"] },
+                    "empty": {},
+                    "skip": { "values": ["ignored"], "skipped": true },
+                    "unknown": { "values": ["ignored"] }
+                  }
+                }
+              }
+            }
+            """;
+
+        StreamingResult streaming = Assert.IsType<StreamingResult>(await server.ProcessAsync(request, context));
+        List<string> chunks = await DrainStreamingAsync(streaming);
+
+        Assert.Equal(3, chunks.Count);
+        Assert.Contains("stream_options", chunks[0], StringComparison.Ordinal);
+        ThreadItemReplacedEvent replaced = Assert.IsType<ThreadItemReplacedEvent>(
+            ChatKitJson.Deserialize<ThreadStreamEvent>(chunks[1]["data: ".Length..]));
+        Assert.Contains("msg_resumed", chunks[2], StringComparison.Ordinal);
+        Assert.NotNull(observed);
+        Assert.Equal(ChatKitJson.SerializeToUtf8Bytes<ThreadItem>(observed), ChatKitJson.SerializeToUtf8Bytes(replaced.Item));
+        Assert.Equal("pending", pending.Status);
+        Assert.All(pending.Inputs, question => Assert.Null(question.Answer));
+        Assert.Equal(status, observed.Status);
+        Assert.Equal(6, observed.Inputs.Count);
+        if (status == "answered")
+        {
+            Assert.Equal(["Custom"], observed.Inputs[0].Answer!.Values);
+            Assert.Equal(["A", "B"], observed.Inputs[1].Answer!.Values);
+            Assert.Equal(["Group work"], observed.Inputs[2].Answer!.Values);
+            Assert.All(observed.Inputs.Take(3), question => Assert.False(question.Answer!.Skipped));
+        }
+
+        Assert.All(observed.Inputs.Skip(status == "answered" ? 3 : 0), question =>
+        {
+            Assert.True(question.Answer!.Skipped);
+            Assert.Empty(question.Answer.Values);
+        });
+
+        async IAsyncEnumerable<ThreadStreamEvent> ResumeAsync(
+            ThreadMetadata current,
+            UserMessageItem? message,
+            Dictionary<string, object?> caller,
+            [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
+        {
+            Assert.Null(message);
+            observed = Assert.IsType<StructuredInputItem>(await store.LoadItemAsync(current.Id, pending.Id, caller, cancellationToken));
+            yield return new ThreadItemDoneEvent
+            {
+                Item = new AssistantMessageItem { Id = "msg_resumed", ThreadId = current.Id, CreatedAt = ChatKitClock.Now() },
+            };
+        }
+    }
+
+    /// <summary>Only a pending structured input item accepts a submission.</summary>
+    /// <intent>Prevent duplicate submissions and replacement of unrelated items.</intent>
+    /// <scenario>LIB-CHATKIT-CORE-003</scenario>
+    /// <behavior>Invalid targets fail before the response starts and remain unchanged.</behavior>
+    [Trait("Category", "Negative")]
+    [Theory]
+    [InlineData("answered")]
+    [InlineData("skipped")]
+    [InlineData(null)]
+    public async Task ProcessAsync_ThreadsAddStructuredInput_RejectsInvalidTarget(string? status)
+    {
+        Dictionary<string, object?> context = new();
+        InMemoryChatKitStore<Dictionary<string, object?>> store = new();
+        ThreadMetadata thread = await SeedThreadAsync(store, context, "thr_input");
+        ThreadItem item = status is null
+            ? new UserMessageItem { Id = "item", ThreadId = thread.Id, CreatedAt = ChatKitClock.Now() }
+            : new StructuredInputItem { Id = "item", ThreadId = thread.Id, CreatedAt = ChatKitClock.Now(), Status = status, Inputs = [] };
+        await store.AddThreadItemAsync(thread.Id, item, context);
+        DelegateServer server = new(store, attachmentStore: null, EmptyEventsAsync);
+        StreamingResult streaming = Assert.IsType<StreamingResult>(await server.ProcessAsync(
+            """{"type":"threads.add_structured_input","params":{"thread_id":"thr_input","item_id":"item","input":{}}}""",
+            context));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => DrainStreamingAsync(streaming));
+        Assert.Same(item, await store.LoadItemAsync(thread.Id, item.Id, context));
+    }
+
     /// <summary>Client tool output completes the pending tool-call item before the assistant response continues.</summary>
     /// <intent>Protect the tool continuation lane used when the client returns a tool result into an existing thread.</intent>
     /// <scenario>LIB-CHATKIT-CORE-003</scenario>

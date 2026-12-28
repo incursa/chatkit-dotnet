@@ -64,3 +64,32 @@ public static class ChatKitJson
         return options;
     }
 }
+
+// Question IDs are opaque and must bypass the shared snake-case dictionary key policy.
+internal sealed class StructuredInputAnswersConverter : JsonConverter<Dictionary<string, StructuredInputAnswerSubmission>>
+{
+    public override bool HandleNull => true;
+
+    public override Dictionary<string, StructuredInputAnswerSubmission> Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        Dictionary<string, StructuredInputAnswerSubmission>? answers = JsonSerializer.Deserialize<Dictionary<string, StructuredInputAnswerSubmission>>(ref reader, options);
+        if (answers is null || answers.Values.Any(answer => answer?.Values is null || answer.Values.Any(value => value is null)))
+        {
+            throw new JsonException("Structured input answers must contain non-null text values.");
+        }
+
+        return answers;
+    }
+
+    public override void Write(Utf8JsonWriter writer, Dictionary<string, StructuredInputAnswerSubmission> value, JsonSerializerOptions options)
+    {
+        writer.WriteStartObject();
+        foreach ((string id, StructuredInputAnswerSubmission answer) in value)
+        {
+            writer.WritePropertyName(id);
+            JsonSerializer.Serialize(writer, answer, options);
+        }
+
+        writer.WriteEndObject();
+    }
+}

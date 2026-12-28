@@ -22,6 +22,8 @@ internal sealed class ChatKitHostClientConfig
 
     public string? EntityHandlers { get; init; }
 
+    public string? CommandHandlers { get; init; }
+
     public string? WidgetActionHandler { get; init; }
 
     public ChatKitThemeClientConfig? Theme { get; init; }
@@ -41,6 +43,8 @@ internal sealed class ChatKitHostClientConfig
     public ChatKitDisclaimerClientConfig? Disclaimer { get; init; }
 
     public ChatKitEntitiesClientConfig? Entities { get; init; }
+
+    public ChatKitCommandsClientConfig? Commands { get; init; }
 
     public ChatKitThreadItemActionsClientConfig? ThreadItemActions { get; init; }
 
@@ -249,6 +253,11 @@ internal sealed class ChatKitDisclaimerClientConfig
 internal sealed class ChatKitEntitiesClientConfig
 {
     public bool? ShowComposerMenu { get; init; }
+}
+
+internal sealed class ChatKitCommandsClientConfig
+{
+    public required bool Enabled { get; init; }
 }
 
 internal sealed class ChatKitThreadItemActionsClientConfig

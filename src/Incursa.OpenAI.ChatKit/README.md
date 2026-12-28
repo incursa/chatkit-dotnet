@@ -73,6 +73,12 @@ public sealed class DemoChatKitServer : ChatKitServer<Dictionary<string, object?
 }
 ```
 
+## Structured input
+
+To ask one or more questions, emit a [`ThreadItemDoneEvent`](ChatKitEvents.cs) containing a pending [`StructuredInputItem`](ChatKitItems.cs). Give each freeform or multiple-choice question a stable ID. The client sends [`threads.add_structured_input`](ChatKitRequests.cs) with the thread ID, item ID and answers keyed by question ID.
+
+The server saves the replacement item and streams `thread.item.replaced` before calling [`RespondAsync`](ChatKitServer.cs) with a null user message. Read the updated item from the store to continue. [`SimpleToAgentInput`](Agents.cs) converts the questions and answers into one user message.
+
 ## Pairing with ASP.NET Core
 
 For ASP.NET Core hosts:

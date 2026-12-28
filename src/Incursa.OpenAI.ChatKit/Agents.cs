@@ -154,6 +154,18 @@ public static class ChatKitAgents
                         null,
                         null));
                     break;
+                case StructuredInputItem structuredInput:
+                    items.Add(new AgentConversationItem(
+                        AgentItemTypes.UserInput,
+                        "user",
+                        "chatkit",
+                        null,
+                        FormatStructuredInput(structuredInput),
+                        null,
+                        null,
+                        null,
+                        null));
+                    break;
                 case ClientToolCallItem tool:
                     items.Add(new AgentConversationItem(
                         AgentItemTypes.ToolCall,
@@ -170,6 +182,24 @@ public static class ChatKitAgents
         }
 
         return items;
+    }
+
+    private static string FormatStructuredInput(StructuredInputItem item)
+    {
+        List<string> lines = [];
+        foreach (StructuredInput question in item.Inputs)
+        {
+            string answer = question.Answer switch
+            {
+                null => "unanswered",
+                { Skipped: true } => "skipped",
+                { } recorded => string.Join(", ", recorded.Values),
+            };
+            lines.Add($"- {question.Question}: {answer}");
+        }
+
+        return $"A structured input request was displayed to the user with the following status: {item.Status}\n<StructuredInput>\n"
+            + string.Join("\n", lines) + "\n</StructuredInput>";
     }
 
     /// <summary>

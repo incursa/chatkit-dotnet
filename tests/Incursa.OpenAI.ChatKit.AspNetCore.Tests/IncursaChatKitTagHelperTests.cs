@@ -64,6 +64,8 @@ public sealed class IncursaChatKitTagHelperTests
         Assert.Equal("720px", config["height"]?.GetValue<string>());
         Assert.Null(config["entityHandlers"]);
         Assert.Null(config["entities"]);
+        Assert.Null(config["commandHandlers"]);
+        Assert.Null(config["commands"]);
         Assert.Null(config["disclaimer"]);
     }
 
@@ -83,6 +85,8 @@ public sealed class IncursaChatKitTagHelperTests
                 options.FrameTitle = "Workspace assistant";
                 options.ClientToolHandlers = "window.defaultClientTools";
                 options.EntityHandlers = "window.defaultEntityHandlers";
+                options.CommandHandlers = "window.defaultCommands";
+                options.Commands.Enabled = true;
                 options.WidgetActionHandler = "window.defaultWidgetActionHandler";
                 options.Theme.ColorScheme = "dark";
                 options.Theme.Radius = "round";
@@ -168,6 +172,8 @@ public sealed class IncursaChatKitTagHelperTests
         tagHelper.ActionEndpoint = "/api/chatkit/action";
         tagHelper.ClientToolHandlers = "app.chatkit.clientTools";
         tagHelper.EntityHandlers = "app.chatkit.entityHandlers";
+        tagHelper.CommandHandlers = "app.chatkit.commands";
+        tagHelper.CommandsEnabled = false;
         tagHelper.WidgetActionHandler = "app.chatkit.onWidgetAction";
         tagHelper.ThemeBaseSize = 18;
         tagHelper.ThemeFontFamily = "Georgia";
@@ -200,6 +206,8 @@ public sealed class IncursaChatKitTagHelperTests
         Assert.Equal("/api/chatkit/action", config["actionEndpoint"]?.GetValue<string>());
         Assert.Equal("app.chatkit.clientTools", config["clientToolHandlers"]?.GetValue<string>());
         Assert.Equal("app.chatkit.entityHandlers", config["entityHandlers"]?.GetValue<string>());
+        Assert.Equal("app.chatkit.commands", config["commandHandlers"]?.GetValue<string>());
+        Assert.False(config["commands"]?["enabled"]?.GetValue<bool>());
         Assert.Equal("app.chatkit.onWidgetAction", config["widgetActionHandler"]?.GetValue<string>());
         Assert.Equal("dark", config["theme"]?["colorScheme"]?.GetValue<string>());
         Assert.Equal(18, config["theme"]?["typography"]?["baseSize"]?.GetValue<int>());
@@ -673,6 +681,32 @@ public sealed class IncursaChatKitTagHelperTests
 
         JsonNode config = ParseConfig(output);
         Assert.Equal("window.defaultClientTools", config["clientToolHandlers"]?.GetValue<string>());
+    }
+
+    /// <summary>The direct API host applies command menu defaults.</summary>
+    /// <intent>Preserve command configuration across the explicit API mode projection.</intent>
+    /// <scenario>LIB-CHATKIT-ASPNETCORE-003</scenario>
+    /// <behavior>The host forwards the enabled flag and browser registry path from service options.</behavior>
+    [Fact]
+    public async Task ProcessAsync_ApiTagHelperUsesConfiguredCommands()
+    {
+        ServiceProvider services = new ServiceCollection()
+            .AddLogging()
+            .AddOpenAIChatKitApi("/chatkit", "contoso-domain-key", options =>
+            {
+                options.Commands.Enabled = true;
+                options.CommandHandlers = "window.chatkitCommands";
+            })
+            .BuildServiceProvider();
+
+        IncursaChatKitApiTagHelper tagHelper = CreateApiTagHelper(services);
+        tagHelper.ApiUrl = "/chatkit";
+        TagHelperOutput output = CreateOutput();
+        await tagHelper.ProcessAsync(CreateContext(), output);
+
+        JsonNode config = ParseConfig(output);
+        Assert.True(config["commands"]?["enabled"]?.GetValue<bool>());
+        Assert.Equal("window.chatkitCommands", config["commandHandlers"]?.GetValue<string>());
     }
 
     /// <summary>The API host tag helper serializes a client tool handler lookup path in direct API mode.</summary>

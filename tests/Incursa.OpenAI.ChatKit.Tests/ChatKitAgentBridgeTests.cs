@@ -264,6 +264,45 @@ public sealed class ChatKitAgentBridgeTests
         Assert.Empty(events);
     }
 
+    /// <summary>Structured input is presented as a single user message.</summary>
+    /// <intent>Preserve the distinction between unanswered, skipped and answered questions.</intent>
+    /// <scenario>LIB-CHATKIT-CORE-003</scenario>
+    /// <behavior>The message lists questions in display order and joins multiple values with commas.</behavior>
+    [Trait("Category", "Positive")]
+    [Fact]
+    public void SimpleToAgentInput_FormatsStructuredInput()
+    {
+        StructuredInputItem item = new()
+        {
+            Id = "si_1",
+            ThreadId = "thr_1",
+            CreatedAt = ChatKitClock.Now(),
+            Status = "answered",
+            Inputs =
+            [
+                new StructuredInputMultipleChoice
+                {
+                    Id = "subjects",
+                    Question = "Which subjects?",
+                    Options = [new() { Value = "Math" }, new() { Value = "Science" }],
+                    Multiple = true,
+                    Answer = new() { Values = ["Math", "Science"] },
+                },
+                new StructuredInputFreeform { Id = "details", Question = "Details?", Answer = new() { Skipped = true } },
+                new StructuredInputFreeform { Id = "other", Question = "Anything else?" },
+            ],
+        };
+
+        AgentConversationItem message = Assert.Single(ChatKitAgents.SimpleToAgentInput([item]));
+
+        Assert.Equal(AgentItemTypes.UserInput, message.ItemType);
+        Assert.Equal("user", message.Role);
+        Assert.Equal(
+            "A structured input request was displayed to the user with the following status: answered\n"
+            + "<StructuredInput>\n- Which subjects?: Math, Science\n- Details?: skipped\n- Anything else?: unanswered\n</StructuredInput>",
+            message.Text);
+    }
+
     private static AgentContext<Dictionary<string, object?>> CreateAgentContext(RecordingStore store, ThreadMetadata thread)
         => new()
         {

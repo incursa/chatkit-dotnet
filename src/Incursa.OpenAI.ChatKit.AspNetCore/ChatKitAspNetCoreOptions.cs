@@ -60,6 +60,11 @@ public sealed class ChatKitAspNetCoreOptions
     public string? EntityHandlers { get; set; }
 
     /// <summary>
+    /// Gets or sets the browser lookup path for composer command handlers.
+    /// </summary>
+    public string? CommandHandlers { get; set; }
+
+    /// <summary>
     /// Gets or sets the browser lookup path for the widget action callback registration.
     /// When set, the resolved function receives <c>(action, widgetItem)</c> on every widget action.
     /// This handler runs before server-side forwarding (see <see cref="ForwardWidgetActions" />),
@@ -121,6 +126,11 @@ public sealed class ChatKitAspNetCoreOptions
     /// Gets entity defaults for rendered ChatKit hosts.
     /// </summary>
     public ChatKitEntitiesOptions Entities { get; } = new();
+
+    /// <summary>
+    /// Gets composer command menu defaults for rendered ChatKit hosts.
+    /// </summary>
+    public ChatKitCommandsOptions Commands { get; } = new();
 
     /// <summary>
     /// Gets thread item action defaults for rendered ChatKit hosts.
@@ -577,6 +587,17 @@ public sealed class ChatKitEntitiesOptions
     /// Gets or sets a value indicating whether the composer should show the entity insertion menu.
     /// </summary>
     public bool? ShowComposerMenu { get; set; }
+}
+
+/// <summary>
+/// Configures the composer command menu.
+/// </summary>
+public sealed class ChatKitCommandsOptions
+{
+    /// <summary>
+    /// Gets or sets a value indicating whether the slash command menu is enabled.
+    /// </summary>
+    public bool? Enabled { get; set; }
 }
 
 /// <summary>

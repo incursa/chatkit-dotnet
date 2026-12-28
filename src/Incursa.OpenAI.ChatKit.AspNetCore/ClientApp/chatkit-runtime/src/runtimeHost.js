@@ -2,6 +2,7 @@
 /// <reference types="@openai/chatkit" />
 
 import { createOnClientTool } from "./clientToolHandlers.js";
+import { buildCommandsOption } from "./commandHandlers.js";
 import { buildEntitiesOption } from "./entityHandlers.js";
 import {
   composeWidgetActionHandlers,
@@ -20,6 +21,8 @@ const CHATKIT_EVENT_NAMES = Object.freeze([
   "chatkit.deeplink",
   "chatkit.response.start",
   "chatkit.response.end",
+  "chatkit.history.open",
+  "chatkit.history.close",
   "chatkit.thread.change",
   "chatkit.thread.load.start",
   "chatkit.thread.load.end",
@@ -207,6 +210,7 @@ const CHATKIT_METHOD_NAMES = Object.freeze([
  *   initialThread?: string;
  *   clientToolHandlers?: string;
  *   entityHandlers?: string;
+ *   commandHandlers?: string;
  *   widgetActionHandler?: string;
  *   theme?: ChatKitThemeConfig;
  *   header?: ChatKitHeaderConfig;
@@ -217,6 +221,7 @@ const CHATKIT_METHOD_NAMES = Object.freeze([
  *   uploadStrategy?: ChatKitUploadStrategyConfig;
  *   disclaimer?: ChatKitDisclaimerConfig;
  *   entities?: ChatKitEntitiesConfig;
+ *   commands?: { enabled: boolean };
  *   threadItemActions?: ChatKitThreadItemActionsConfig;
  *   widgetActions?: ChatKitWidgetActionsConfig;
  * }} ChatKitHostConfig
@@ -509,6 +514,11 @@ export function buildOptions(config, globalScope = window) {
   );
   if (entities) {
     options.entities = entities;
+  }
+
+  const commands = buildCommandsOption(globalScope, config.commandHandlers, config.commands);
+  if (commands) {
+    options.commands = commands;
   }
 
   if (config.threadItemActions) {

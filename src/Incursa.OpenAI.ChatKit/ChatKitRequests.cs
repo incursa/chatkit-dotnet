@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 
@@ -76,6 +77,52 @@ public sealed record ThreadAddClientToolOutputParams
     /// Gets the optional tool output payload returned by the client.
     /// </summary>
     public JsonNode? Result { get; init; }
+}
+
+/// <summary>
+/// Represents a submitted answer to one structured input question.
+/// </summary>
+public sealed record StructuredInputAnswerSubmission
+{
+    /// <summary>Gets the submitted text values.</summary>
+    public List<string> Values { get; init; } = [];
+
+    /// <summary>Gets a value indicating whether the user skipped this question.</summary>
+    public bool Skipped { get; init; }
+}
+
+/// <summary>
+/// Represents the user's response to a pending structured input item.
+/// </summary>
+public sealed record StructuredInputSubmission
+{
+    /// <summary>Gets whether the user answered or skipped the request.</summary>
+    public string Status
+    {
+        get;
+        init => field = value is "answered" or "skipped"
+            ? value
+            : throw new JsonException("Invalid structured input submission status.");
+    } = "answered";
+
+    /// <summary>Gets the submitted answers keyed by question identifier.</summary>
+    [JsonConverter(typeof(StructuredInputAnswersConverter))]
+    public Dictionary<string, StructuredInputAnswerSubmission> Answers { get; init; } = new(StringComparer.Ordinal);
+}
+
+/// <summary>
+/// Carries parameters for a <c>threads.add_structured_input</c> request.
+/// </summary>
+public sealed record ThreadAddStructuredInputParams
+{
+    /// <summary>Gets the identifier of the target thread.</summary>
+    public required string ThreadId { get; init; }
+
+    /// <summary>Gets the identifier of the pending structured input item.</summary>
+    public required string ItemId { get; init; }
+
+    /// <summary>Gets the submitted answers and status.</summary>
+    public required StructuredInputSubmission Input { get; init; }
 }
 
 /// <summary>
@@ -246,6 +293,7 @@ public sealed record ThreadDeleteParams
 [JsonDerivedType(typeof(ThreadsListRequest), "threads.list")]
 [JsonDerivedType(typeof(ThreadsAddUserMessageRequest), "threads.add_user_message")]
 [JsonDerivedType(typeof(ThreadsAddClientToolOutputRequest), "threads.add_client_tool_output")]
+[JsonDerivedType(typeof(ThreadsAddStructuredInputRequest), "threads.add_structured_input")]
 [JsonDerivedType(typeof(ThreadsCustomActionRequest), "threads.custom_action")]
 [JsonDerivedType(typeof(ThreadsSyncCustomActionRequest), "threads.sync_custom_action")]
 [JsonDerivedType(typeof(ThreadsRetryAfterItemRequest), "threads.retry_after_item")]
@@ -317,6 +365,15 @@ public sealed record ThreadsAddClientToolOutputRequest : ChatKitRequest
     /// Gets the typed request parameters.
     /// </summary>
     public required ThreadAddClientToolOutputParams Params { get; init; }
+}
+
+/// <summary>
+/// Represents a <c>threads.add_structured_input</c> request.
+/// </summary>
+public sealed record ThreadsAddStructuredInputRequest : ChatKitRequest
+{
+    /// <summary>Gets the typed request parameters.</summary>
+    public required ThreadAddStructuredInputParams Params { get; init; }
 }
 
 /// <summary>
