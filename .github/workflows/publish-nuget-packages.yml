@@ -1,11 +1,14 @@
 name: Qualify NuGet packages
 
+run-name: ${{ inputs.request_signed_promotion && format('Publish {0}', inputs.version) || format('Qualify {0}', inputs.version) }}
+
 on:
-  push:
-    tags:
-      - "v*.*.*"
   workflow_dispatch:
     inputs:
+      expected_commit:
+        description: Exact main revision selected by the release planner
+        required: false
+        type: string
       request_signed_promotion:
         description: Request one central review to sign and publish to NuGet.org
         type: boolean
@@ -30,6 +33,11 @@ jobs:
       cancel-in-progress: false
 
     steps:
+      - name: Bind automatic requests to the tested revision
+        if: inputs.expected_commit != ''
+        env:
+          EXPECTED_COMMIT: ${{ inputs.expected_commit }}
+        run: test "$GITHUB_SHA" = "$EXPECTED_COMMIT"
       - name: Require one signing intent on the first protected main dispatch
         if: inputs.sign_only || inputs.request_signed_promotion
         env:
@@ -71,9 +79,10 @@ jobs:
             throw "Manual qualification requires 'version' input."
           }
           & "$env:GITHUB_WORKSPACE/scripts/release/validate-public-api-versioning.ps1" -Tag $tag
+          "RELEASE_VERSION=$($tag.Substring(1))" >> $env:GITHUB_ENV
 
       - name: Build
-        run: dotnet build Incursa.OpenAI.ChatKit.slnx --no-restore --configuration Release -p:ContinuousIntegrationBuild=true
+        run: dotnet build Incursa.OpenAI.ChatKit.slnx --no-restore --configuration Release -p:ContinuousIntegrationBuild=true -p:Version="$RELEASE_VERSION"
 
       - name: Pack packages
         shell: pwsh
