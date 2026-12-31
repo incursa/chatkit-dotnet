@@ -14,8 +14,24 @@ jobs:
   release:
     if: github.repository_id == '1185429770' && github.ref == 'refs/heads/main' && github.ref_protected
     permissions:
-      contents: write
+      contents: read
       actions: write
-    uses: incursa/public-workflows/.github/workflows/release-nuget.yml@a34a65b65c4c22240a1b41af1f7bb6dc38ef0796
+    uses: incursa/public-workflows/.github/workflows/release-nuget.yml@b573e53712be00067091baeef42eb1e98b932f78
     with:
       baseline: 3.1.2@400ce1542cb0b22e355bcc9bcac9ec052207e5ae
+
+  tag:
+    needs: release
+    if: needs.release.outputs.action == 'tag' || needs.release.outputs.action == 'notes'
+    runs-on: ubuntu-latest
+    environment: release-tags
+    concurrency: verified-release-tag
+    permissions:
+      contents: write
+    steps:
+      - uses: incursa/public-workflows/actions/tag-release@b573e53712be00067091baeef42eb1e98b932f78
+        with:
+          action: ${{ needs.release.outputs.action }}
+          commit: ${{ needs.release.outputs.commit }}
+          version: ${{ needs.release.outputs.version }}
+          tag_key: ${{ secrets.RELEASE_TAG_KEY }}
