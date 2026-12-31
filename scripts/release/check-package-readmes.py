@@ -95,9 +95,15 @@ def check_package(path, version, commit):
 
 
 if __name__ == "__main__":
-    version, = ElementTree.parse(ROOT / "Directory.Build.props").findall("./PropertyGroup/Version")
+    if len(sys.argv) == 2:
+        configured, = ElementTree.parse(ROOT / "Directory.Build.props").findall("./PropertyGroup/Version")
+        version = configured.text
+    elif len(sys.argv) == 3 and re.fullmatch(r"(?:0|[1-9][0-9]*)(?:[.](?:0|[1-9][0-9]*)){2}", sys.argv[2]):
+        version = sys.argv[2]
+    else:
+        raise ValueError("Expected a package directory and optional stable release version")
     commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
-    packages = [check_package(path, version.text, commit) for path in Path(sys.argv[1]).glob("*.nupkg")
+    packages = [check_package(path, version, commit) for path in Path(sys.argv[1]).glob("*.nupkg")
                 if not path.name.endswith(".symbols.nupkg")]
     if sorted(packages) != sorted(PACKAGES):
         raise ValueError("Expected one core package and one ASP.NET Core package")

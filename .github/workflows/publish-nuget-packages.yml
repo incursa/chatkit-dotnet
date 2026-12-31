@@ -102,7 +102,7 @@ jobs:
           dotnet pack src/Incursa.OpenAI.ChatKit.AspNetCore/Incursa.OpenAI.ChatKit.AspNetCore.csproj --configuration Release --no-build --output artifacts/packages --include-symbols --include-source /p:Version=$version /p:ContinuousIntegrationBuild=true
 
       - name: Verify the complete package pair against the Release build
-        run: python3 -I scripts/release/check-package-readmes.py artifacts/packages
+        run: python3 -I scripts/release/check-package-readmes.py artifacts/packages "$RELEASE_VERSION"
 
       - name: Retain the qualified signing input
         id: qualified
