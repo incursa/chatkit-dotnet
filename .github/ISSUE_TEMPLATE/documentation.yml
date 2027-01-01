@@ -1,0 +1,31 @@
+name: Documentation change
+description: Identify missing or misleading guidance.
+title: "[Docs] "
+labels: ["documentation"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use a minimal example with synthetic data. Leave out credentials, personal data, internal links and private logs.
+        Report sensitive security concerns through the designated private channel.
+  - type: textarea
+    id: location
+    attributes:
+      label: Page or topic
+      description: Link the relevant public page or give a repository-relative path.
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What was unclear?
+      description: Describe the task and where the guidance fell short.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: Expected result
+      description: What should a reader be able to do or verify?
+    validations:
+      required: true

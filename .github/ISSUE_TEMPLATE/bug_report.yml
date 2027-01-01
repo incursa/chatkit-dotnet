@@ -1,0 +1,38 @@
+name: Bug report
+description: Describe a reproducible problem and the expected behavior.
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use a minimal example with synthetic data. Leave out credentials, personal data, internal links and private logs.
+        Report sensitive security concerns through the designated private channel.
+  - type: textarea
+    id: environment
+    attributes:
+      label: Affected version and environment
+      description: Include package or build version, runtime and operating system.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: How to reproduce
+      description: Give the shortest sequence that demonstrates the problem.
+    validations:
+      required: true
+  - type: textarea
+    id: observed
+    attributes:
+      label: Actual result
+      description: Describe what happened and who is affected.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected result
+      description: What should happen when you repeat those steps after the fix?
+    validations:
+      required: true
