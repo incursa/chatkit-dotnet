@@ -9,6 +9,9 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   build-and-test:
     runs-on: ubuntu-latest
@@ -17,15 +20,33 @@ jobs:
       cancel-in-progress: true
 
     steps:
+      - name: Identify canonical comparison builds, including refreshed push runs
+        id: comparison
+        if: >-
+          github.repository_id == '1185429770' &&
+          github.repository_owner == 'incursa' && github.repository == 'incursa/chatkit-dotnet' &&
+          toJSON(github.event.repository.id) == '1185429770' &&
+          github.event.repository.full_name == 'incursa/chatkit-dotnet' &&
+          toJSON(github.event.repository.fork) == 'false' &&
+          toJSON(github.event.repository.private) == 'false' &&
+          github.event.repository.visibility == 'public' &&
+          github.ref == 'refs/heads/main' && toJSON(github.ref_protected) == 'true' &&
+          github.sha != '' && github.workflow_sha == github.sha &&
+          github.event_name == 'push'
+        run: echo 'eligible=true' >> "$GITHUB_OUTPUT"
+
       - name: Checkout
         uses: actions/checkout@v6.0.2
         with:
-          fetch-depth: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && '0' || '1' }}
+          fetch-depth: ${{ steps.comparison.outputs.eligible == 'true' && '0' || '1' }}
+          persist-credentials: false
 
       - name: Select comparison package version
         shell: pwsh
+        env:
+          COMPARE: ${{ steps.comparison.outputs.eligible }}
         run: |
-          if ($env:GITHUB_EVENT_NAME -eq 'push' -and $env:GITHUB_REF -eq 'refs/heads/main') {
+          if ($env:COMPARE -eq 'true') {
             . ./scripts/release/release-policy.ps1
             $version = Get-ChatKitReleaseVersion -Root $env:GITHUB_WORKSPACE
             if (!$version) { throw 'The comparison build needs a merged stable release tag.' }
@@ -33,6 +54,9 @@ jobs:
             $version = ([xml](Get-Content Directory.Build.props -Raw)).Project.PropertyGroup.Version
           }
           "CI_PACKAGE_VERSION=$version" >> $env:GITHUB_ENV
+
+      - name: Test release conditions offline
+        run: python3 -I -B scripts/release/test-release-conditions.py
 
       - name: Setup .NET
         uses: actions/setup-dotnet@v5.2.0
@@ -59,7 +83,7 @@ jobs:
           sha256sum --check --strict .github/signing/producer-guard.sha256
           python3 -I -B scripts/release/test-batch-handoff.py artifacts/packages
       - name: Retain main packages for API comparison
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: steps.comparison.outputs.eligible == 'true'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: nuget-packages
