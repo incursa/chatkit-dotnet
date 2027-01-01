@@ -73,6 +73,12 @@ public sealed class DemoChatKitServer : ChatKitServer<Dictionary<string, object?
 }
 ```
 
+## Interrupted responses and retries
+
+When a user stops a streaming response, cancel the request token and dispose the [stream](ChatKitProcessResult.cs). The [server](ChatKitServer.cs) saves pending assistant messages with nonblank text, including streamed text updates, and appends a hidden cancellation marker for the next turn. Cleanup gets its own ten-second cancellation token so a disconnected request can still finish writing to the store.
+
+To regenerate a response, send [`threads.retry_after_item`](ChatKitRequests.cs) with the ID of the user message to replay. The server deletes later items only after finding that message. A missing ID raises [`NotFoundException`](Store.cs) during enumeration. An item of another type raises `InvalidOperationException`. Both failures preserve the history.
+
 ## Structured input
 
 To ask one or more questions, emit a [`ThreadItemDoneEvent`](ChatKitEvents.cs) containing a pending [`StructuredInputItem`](ChatKitItems.cs). Give each freeform or multiple-choice question a stable ID. The client sends [`threads.add_structured_input`](ChatKitRequests.cs) with the thread ID, item ID and answers keyed by question ID.

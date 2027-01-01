@@ -22,8 +22,29 @@ on:
         required: true
         type: string
 
+permissions: {}
+
 jobs:
   publish:
+    if: >-
+      github.repository_id == '1185429770' &&
+      github.repository_owner == 'incursa' && github.repository == 'incursa/chatkit-dotnet' &&
+      toJSON(github.event.repository.id) == '1185429770' &&
+      github.event.repository.full_name == 'incursa/chatkit-dotnet' &&
+      toJSON(github.event.repository.fork) == 'false' &&
+      toJSON(github.event.repository.private) == 'false' &&
+      github.event.repository.visibility == 'public' &&
+      github.ref == 'refs/heads/main' && toJSON(github.ref_protected) == 'true' &&
+      github.sha != '' && github.workflow_sha == github.sha &&
+      github.run_attempt == '1' &&
+      github.event_name == 'workflow_dispatch' &&
+      (inputs.expected_commit == '' || inputs.expected_commit == github.sha) &&
+      inputs.version != '' &&
+      (toJSON(inputs.sign_only) == 'false' || toJSON(inputs.sign_only) == 'true') &&
+      (toJSON(inputs.request_signed_promotion) == 'false' || toJSON(inputs.request_signed_promotion) == 'true') &&
+      !(inputs.sign_only && inputs.request_signed_promotion)
+    permissions:
+      contents: read
     runs-on: ubuntu-latest
     outputs:
       qualified_id: ${{ steps.qualified.outputs.artifact-id }}
@@ -118,9 +139,23 @@ jobs:
 
   construct-nuget:
     if: >-
-      github.event_name == 'workflow_dispatch' && (inputs.sign_only || inputs.request_signed_promotion) &&
-      github.repository_id == '1185429770' && github.ref == 'refs/heads/main' &&
-      github.ref_protected && github.run_attempt == '1'
+      github.repository_id == '1185429770' &&
+      github.repository_owner == 'incursa' && github.repository == 'incursa/chatkit-dotnet' &&
+      toJSON(github.event.repository.id) == '1185429770' &&
+      github.event.repository.full_name == 'incursa/chatkit-dotnet' &&
+      toJSON(github.event.repository.fork) == 'false' &&
+      toJSON(github.event.repository.private) == 'false' &&
+      github.event.repository.visibility == 'public' &&
+      github.ref == 'refs/heads/main' && toJSON(github.ref_protected) == 'true' &&
+      github.sha != '' && github.workflow_sha == github.sha &&
+      github.run_attempt == '1' &&
+      github.event_name == 'workflow_dispatch' &&
+      (inputs.expected_commit == '' || inputs.expected_commit == github.sha) &&
+      inputs.version != '' &&
+      needs.publish.result == 'success' && needs.publish.outputs.qualified_id != '' &&
+      needs.publish.outputs.qualified_digest != '' && vars.SIGNED_RELEASES_ONLY == 'true' &&
+      ((toJSON(inputs.sign_only) == 'true' && toJSON(inputs.request_signed_promotion) == 'false') ||
+       (toJSON(inputs.sign_only) == 'false' && toJSON(inputs.request_signed_promotion) == 'true'))
     needs: publish
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -205,7 +240,21 @@ jobs:
 
   request-signed-promotion:
     if: >-
-      inputs.request_signed_promotion && !inputs.sign_only &&
+      github.repository_id == '1185429770' &&
+      github.repository_owner == 'incursa' && github.repository == 'incursa/chatkit-dotnet' &&
+      toJSON(github.event.repository.id) == '1185429770' &&
+      github.event.repository.full_name == 'incursa/chatkit-dotnet' &&
+      toJSON(github.event.repository.fork) == 'false' &&
+      toJSON(github.event.repository.private) == 'false' &&
+      github.event.repository.visibility == 'public' &&
+      github.ref == 'refs/heads/main' && toJSON(github.ref_protected) == 'true' &&
+      github.sha != '' && github.workflow_sha == github.sha &&
+      github.run_attempt == '1' &&
+      github.event_name == 'workflow_dispatch' &&
+      (inputs.expected_commit == '' || inputs.expected_commit == github.sha) &&
+      inputs.version != '' &&
+      needs.construct-nuget.result == 'success' && vars.SIGNED_RELEASES_ONLY == 'true' &&
+      toJSON(inputs.request_signed_promotion) == 'true' && toJSON(inputs.sign_only) == 'false' &&
       needs.construct-nuget.outputs.mode == 'request-signed-promotion' &&
       needs.construct-nuget.outputs.destination == 'public' &&
       needs.construct-nuget.outputs.version == inputs.version &&

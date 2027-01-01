@@ -11,6 +11,7 @@ permissions:
 
 jobs:
   notice-check:
+    if: github.repository == 'incursa/chatkit-dotnet' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     concurrency:
       group: notice-daily-check
@@ -19,7 +20,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v6
         with:
-          token: ${{ secrets.WORKBENCH_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}
+          persist-credentials: false
 
       - name: Setup .NET
         uses: actions/setup-dotnet@v5
@@ -41,11 +42,13 @@ jobs:
           fi
 
       - name: Create NOTICE refresh pull request
+        id: propose
         if: steps.notice_diff.outputs.has_changes == 'true'
         uses: peter-evans/create-pull-request@v8.1.0
         with:
-          token: ${{ secrets.WORKBENCH_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}
-          branch: codex/notice-refresh
+          token: ${{ secrets.WORKBENCH_GITHUB_TOKEN || github.token }}
+          base: main
+          branch: users/samuelmcaravey/notice-refresh
           delete-branch: true
           commit-message: "chore: refresh NOTICE.md"
           title: "chore: refresh NOTICE.md"
@@ -54,3 +57,6 @@ jobs:
 
             This updates `NOTICE.md` when package inventory or nested notice references change.
           add-paths: NOTICE.md
+      - name: Report pull request failure
+        if: failure() && steps.propose.outcome == 'failure'
+        run: echo '::error::Check branch rules and WORKBENCH_GITHUB_TOKEN access to write repository contents and pull requests. When using the default token, verify that repository and organization policy permit Actions to create pull requests.'

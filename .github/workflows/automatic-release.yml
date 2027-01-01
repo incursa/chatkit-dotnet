@@ -12,24 +12,76 @@ permissions: {}
 
 jobs:
   release:
-    if: github.repository_id == '1185429770' && github.ref == 'refs/heads/main' && github.ref_protected
+    if: >-
+      github.repository_id == '1185429770' &&
+      github.repository_owner == 'incursa' && github.repository == 'incursa/chatkit-dotnet' &&
+      toJSON(github.event.repository.id) == '1185429770' &&
+      github.event.repository.full_name == 'incursa/chatkit-dotnet' &&
+      toJSON(github.event.repository.fork) == 'false' &&
+      toJSON(github.event.repository.private) == 'false' &&
+      github.event.repository.visibility == 'public' &&
+      github.ref == 'refs/heads/main' && toJSON(github.ref_protected) == 'true' &&
+      github.sha != '' && github.workflow_sha == github.sha &&
+      github.run_attempt == '1' &&
+      (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' ||
+       (github.event_name == 'workflow_run' && github.event.action == 'completed' &&
+        github.event.workflow_run.name == 'CI' && github.event.workflow_run.path == '.github/workflows/ci.yml' &&
+        github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success' &&
+        toJSON(github.event.workflow_run.run_attempt) == '1' &&
+        github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.head_sha == github.sha &&
+        toJSON(github.event.workflow_run.head_repository.id) == '1185429770' &&
+        github.event.workflow_run.head_repository.full_name == 'incursa/chatkit-dotnet' &&
+        toJSON(github.event.workflow_run.head_repository.fork) == 'false' &&
+        toJSON(github.event.workflow_run.head_repository.private) == 'false'))
     permissions:
       contents: read
       actions: write
-    uses: incursa/public-workflows/.github/workflows/release-nuget.yml@b573e53712be00067091baeef42eb1e98b932f78
+    uses: incursa/public-workflows/.github/workflows/release-nuget.yml@acfb3d1a730551331d4eca3e8d10334cd8ea9dc0
     with:
       baseline: 3.1.2@400ce1542cb0b22e355bcc9bcac9ec052207e5ae
 
   tag:
     needs: release
-    if: needs.release.outputs.action == 'tag' || needs.release.outputs.action == 'notes'
+    if: >-
+      github.repository_id == '1185429770' &&
+      github.repository_owner == 'incursa' && github.repository == 'incursa/chatkit-dotnet' &&
+      toJSON(github.event.repository.id) == '1185429770' &&
+      github.event.repository.full_name == 'incursa/chatkit-dotnet' &&
+      toJSON(github.event.repository.fork) == 'false' &&
+      toJSON(github.event.repository.private) == 'false' &&
+      github.event.repository.visibility == 'public' &&
+      github.ref == 'refs/heads/main' && toJSON(github.ref_protected) == 'true' &&
+      github.sha != '' && github.workflow_sha == github.sha &&
+      github.run_attempt == '1' &&
+      (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' ||
+       (github.event_name == 'workflow_run' && github.event.action == 'completed' &&
+        github.event.workflow_run.name == 'CI' && github.event.workflow_run.path == '.github/workflows/ci.yml' &&
+        github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success' &&
+        toJSON(github.event.workflow_run.run_attempt) == '1' &&
+        github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.head_sha == github.sha &&
+        toJSON(github.event.workflow_run.head_repository.id) == '1185429770' &&
+        github.event.workflow_run.head_repository.full_name == 'incursa/chatkit-dotnet' &&
+        toJSON(github.event.workflow_run.head_repository.fork) == 'false' &&
+        toJSON(github.event.workflow_run.head_repository.private) == 'false')) &&
+      needs.release.result == 'success' && needs.release.outputs.commit != '' &&
+      needs.release.outputs.version != '' &&
+      (needs.release.outputs.action == 'tag' || needs.release.outputs.action == 'notes')
     runs-on: ubuntu-latest
     environment: release-tags
     concurrency: verified-release-tag
     permissions:
       contents: write
     steps:
-      - uses: incursa/public-workflows/actions/tag-release@b573e53712be00067091baeef42eb1e98b932f78
+      - name: Check the release coordinates before using the tag key
+        env:
+          ACTION: ${{ needs.release.outputs.action }}
+          COMMIT: ${{ needs.release.outputs.commit }}
+          VERSION: ${{ needs.release.outputs.version }}
+        run: |
+          [[ "$ACTION" == tag || "$ACTION" == notes ]]
+          [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+      - uses: incursa/public-workflows/actions/tag-release@acfb3d1a730551331d4eca3e8d10334cd8ea9dc0
         with:
           action: ${{ needs.release.outputs.action }}
           commit: ${{ needs.release.outputs.commit }}

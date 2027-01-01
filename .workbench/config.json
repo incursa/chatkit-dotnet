@@ -26,7 +26,7 @@
     "DefaultDraft": false,
     "Host": "github.com",
     "Owner": "incursa",
-    "Repository": "openai-agents-dotnet",
+    "Repository": "chatkit-dotnet",
     "Sync": {
       "Mode": "generate",
       "ConflictDefault": "fail",
