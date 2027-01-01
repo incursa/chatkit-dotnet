@@ -1,0 +1,61 @@
+name: Refresh release advisory
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+  workflow_run:
+    workflows: [CI, Release signed packages, Qualify NuGet packages]
+    types: [in_progress, completed]
+
+permissions: {}
+
+jobs:
+  test:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: python3 -I -B scripts/test_release_advisory.py
+
+  refresh:
+    if: >-
+      github.repository == 'incursa/chatkit-dotnet' && github.repository_id == '1185429770' &&
+      github.repository_owner_id == '248544364' && toJSON(github.event.repository.fork) == 'false' &&
+      toJSON(github.event.repository.private) == 'false' && github.ref == 'refs/heads/main' &&
+      toJSON(github.ref_protected) == 'true' && github.run_attempt == '1' &&
+      github.workflow_sha == github.sha &&
+      github.workflow_ref == 'incursa/chatkit-dotnet/.github/workflows/release-advisory.yml@refs/heads/main' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch' ||
+       (github.event_name == 'workflow_run' &&
+        (github.event.workflow_run.event == 'pull_request' ||
+         (github.event.workflow_run.head_branch == 'main' &&
+          toJSON(github.event.workflow_run.head_repository.id) == '1185429770'))))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    concurrency:
+      group: main-release-advisory
+      cancel-in-progress: false
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+      checks: write
+    steps:
+      # Only use code from protected main. The triggering run supplies no code or artifacts.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Refresh the advisory on open pull requests
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I -B scripts/release_advisory.py report

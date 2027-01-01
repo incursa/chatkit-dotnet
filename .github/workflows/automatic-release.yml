@@ -36,7 +36,7 @@ jobs:
     permissions:
       contents: read
       actions: write
-    uses: incursa/public-workflows/.github/workflows/release-nuget.yml@88dedc9bf6ad6c913937cfc599308273a4d44bef
+    uses: incursa/public-workflows/.github/workflows/release-nuget.yml@b7359da5be9fd4625ab71658710709d242324c16
     with:
       baseline: 3.1.2@400ce1542cb0b22e355bcc9bcac9ec052207e5ae
 
@@ -81,7 +81,7 @@ jobs:
           [[ "$ACTION" == tag || "$ACTION" == notes ]]
           [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]]
           [[ "$VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
-      - uses: incursa/public-workflows/actions/tag-release@88dedc9bf6ad6c913937cfc599308273a4d44bef
+      - uses: incursa/public-workflows/actions/tag-release@b7359da5be9fd4625ab71658710709d242324c16
         with:
           action: ${{ needs.release.outputs.action }}
           commit: ${{ needs.release.outputs.commit }}
