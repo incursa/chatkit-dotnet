@@ -866,6 +866,126 @@ public sealed class ChatKitCoreLifecycleTests
         static ThreadItemUpdatedEvent Update(ThreadItemUpdate update) => new() { ItemId = "reply", Update = update };
     }
 
+    /// <summary>Cancellation preserves content and citations received before lower indices arrive.</summary>
+    /// <intent>Keep the visible reply intact when content updates arrive out of order.</intent>
+    /// <scenario>LIB-CHATKIT-CORE-003</scenario>
+    /// <behavior>Missing parts stay empty and citations beyond the current length append in delivery order.</behavior>
+    [Trait("Category", "Positive")]
+    [Trait("Requirement", "REQ-CHATKIT-CORE-0008")]
+    [Fact]
+    public async Task ProcessAsync_CancelledStream_PreservesSparsePartsAndCitations()
+    {
+        Dictionary<string, object?> context = new();
+        InMemoryChatKitStore<Dictionary<string, object?>> store = new();
+        DelegateServer server = new(store, null, StreamSparsePartsAsync);
+        using CancellationTokenSource cancellation = new();
+        byte[] request = ChatKitJson.SerializeToUtf8Bytes<ChatKitRequest>(new ThreadsCreateRequest
+        {
+            Params = new() { Input = new UserMessageInput { Content = [new UserMessageTextContent { Text = "hello" }] } },
+        });
+        StreamingResult stream = Assert.IsType<StreamingResult>(await server.ProcessAsync(request, context, cancellation.Token));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => CancelAfterChunkAsync(stream, cancellation, "last delta"));
+
+        string id = await LoadSingleThreadIdAsync(store, context);
+        Page<ThreadItem> history = await store.LoadThreadItemsAsync(id, null, 20, "asc", context);
+        AssistantMessageItem saved = Assert.Single(history.Data.OfType<AssistantMessageItem>());
+        Assert.Equal(["", "", "first", "", "added", "", "done", "", "last delta"], saved.Content.Select(part => part.Text));
+        Assert.Equal(["first", "second", "third"], saved.Content[8].Annotations.Select(note => note.Source.Title));
+        Assert.Single(history.Data.OfType<SdkHiddenContextItem>());
+
+        static async IAsyncEnumerable<ThreadStreamEvent> StreamSparsePartsAsync(
+            ThreadMetadata thread,
+            UserMessageItem? input,
+            Dictionary<string, object?> caller,
+            [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken token)
+        {
+            await Task.Yield();
+            yield return new ThreadItemAddedEvent
+            {
+                Item = new AssistantMessageItem { Id = "reply", ThreadId = thread.Id, CreatedAt = ChatKitClock.Now() },
+            };
+            yield return Update(new AssistantMessageContentPartTextDelta { ContentIndex = 2, Delta = "first" });
+            yield return Update(new AssistantMessageContentPartAdded { ContentIndex = 4, Content = new() { Text = "added" } });
+            yield return Update(new AssistantMessageContentPartDone { ContentIndex = 6, Content = new() { Text = "done" } });
+            yield return Citation(3, "second");
+            yield return Citation(0, "first");
+            yield return Citation(8, "third");
+            yield return Citation(-1, "ignored");
+            yield return Update(new AssistantMessageContentPartTextDelta { ContentIndex = 8, Delta = "last delta" });
+            token.ThrowIfCancellationRequested();
+        }
+
+        static ThreadItemUpdatedEvent Update(ThreadItemUpdate update) => new() { ItemId = "reply", Update = update };
+        static ThreadItemUpdatedEvent Citation(int index, string title) => Update(new AssistantMessageContentPartAnnotationAdded
+        {
+            ContentIndex = 8,
+            AnnotationIndex = index,
+            Annotation = new() { Source = new FileSource { Title = title, Filename = "guide.txt" } },
+        });
+    }
+
+    /// <summary>A producer failure during cancellation still runs cleanup once.</summary>
+    /// <intent>Distinguish a cancelled request from an ordinary producer failure.</intent>
+    /// <scenario>LIB-CHATKIT-CORE-003</scenario>
+    /// <behavior>Both streams report the error, but only the cancelled request persists the partial reply and marker.</behavior>
+    [Trait("Category", "Negative")]
+    [Trait("Requirement", "REQ-CHATKIT-CORE-0008")]
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ProcessAsync_ProducerFailure_PersistsPendingReplyOnlyOnCancellation(bool cancel)
+    {
+        Dictionary<string, object?> context = new();
+        InMemoryChatKitStore<Dictionary<string, object?>> store = new();
+        using CancellationTokenSource cancellation = new();
+        DelegateServer server = new(store, null, FailDuringReadAsync);
+        byte[] request = ChatKitJson.SerializeToUtf8Bytes<ChatKitRequest>(new ThreadsCreateRequest
+        {
+            Params = new() { Input = new UserMessageInput { Content = [new UserMessageTextContent { Text = "hello" }] } },
+        });
+        StreamingResult stream = Assert.IsType<StreamingResult>(await server.ProcessAsync(request, context, cancellation.Token));
+        List<string> chunks = await DrainStreamingAsync(stream);
+        Assert.Contains(ErrorCodes.StreamError, chunks[^1], StringComparison.Ordinal);
+
+        string id = await LoadSingleThreadIdAsync(store, context);
+        Page<ThreadItem> history = await store.LoadThreadItemsAsync(id, null, 20, "asc", context);
+        if (cancel)
+        {
+            Assert.Single(server.CleanupTokens);
+            AssistantMessageItem saved = Assert.Single(history.Data.OfType<AssistantMessageItem>());
+            Assert.Equal("partial", Assert.Single(saved.Content).Text);
+            Assert.Single(history.Data.OfType<SdkHiddenContextItem>());
+        }
+        else
+        {
+            Assert.Empty(server.CleanupTokens);
+            Assert.IsType<UserMessageItem>(Assert.Single(history.Data));
+        }
+
+        async IAsyncEnumerable<ThreadStreamEvent> FailDuringReadAsync(
+            ThreadMetadata thread,
+            UserMessageItem? input,
+            Dictionary<string, object?> caller,
+            [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken token)
+        {
+            yield return new ThreadItemAddedEvent
+            {
+                Item = new AssistantMessageItem
+                {
+                    Id = "reply",
+                    ThreadId = thread.Id,
+                    CreatedAt = ChatKitClock.Now(),
+                    Content = [new AssistantMessageContent { Text = "partial" }],
+                },
+            };
+            if (cancel)
+            {
+                await cancellation.CancelAsync();
+            }
+            throw new IOException("Producer stopped reading.");
+        }
+    }
+
     /// <summary>Stream cancellation persists non-empty pending assistant content and an SDK hidden-context marker.</summary>
     /// <intent>Protect cancellation cleanup so partially emitted assistant content and the interruption marker survive for later turns.</intent>
     /// <scenario>LIB-CHATKIT-CORE-003</scenario>

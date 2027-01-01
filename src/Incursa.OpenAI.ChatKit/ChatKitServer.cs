@@ -489,6 +489,7 @@ public abstract class ChatKitServer<TContext>
                     if (!await enumerator.MoveNextAsync().ConfigureAwait(false))
                     {
                         cancellationToken.ThrowIfCancellationRequested();
+                        completed = true;
                         break;
                     }
 
@@ -544,8 +545,6 @@ public abstract class ChatKitServer<TContext>
                     yield return @event;
                 }
             }
-
-            completed = true;
         }
         finally
         {
@@ -584,37 +583,31 @@ public abstract class ChatKitServer<TContext>
 
             switch (update)
             {
-                case AssistantMessageContentPartAdded added:
-                    SetPart(added.ContentIndex, added.Content);
+                case AssistantMessageContentPartAdded added when added.ContentIndex >= 0:
+                    EnsurePart(added.ContentIndex);
+                    parts[added.ContentIndex] = new PendingPart(added.Content);
                     break;
-                case AssistantMessageContentPartDone done:
-                    SetPart(done.ContentIndex, done.Content);
+                case AssistantMessageContentPartDone done when done.ContentIndex >= 0:
+                    EnsurePart(done.ContentIndex);
+                    parts[done.ContentIndex] = new PendingPart(done.Content);
                     break;
-                case AssistantMessageContentPartTextDelta delta when delta.ContentIndex >= 0 && delta.ContentIndex <= parts.Count:
-                    if (delta.ContentIndex == parts.Count)
-                    {
-                        parts.Add(new PendingPart(new AssistantMessageContent { Text = string.Empty }));
-                    }
+                case AssistantMessageContentPartTextDelta delta when delta.ContentIndex >= 0:
+                    EnsurePart(delta.ContentIndex);
                     parts[delta.ContentIndex].Text.Append(delta.Delta);
                     break;
-                case AssistantMessageContentPartAnnotationAdded annotation when annotation.ContentIndex >= 0 && annotation.ContentIndex < parts.Count:
+                case AssistantMessageContentPartAnnotationAdded annotation when annotation.ContentIndex >= 0 && annotation.AnnotationIndex >= 0:
+                    EnsurePart(annotation.ContentIndex);
                     List<Annotation> annotations = parts[annotation.ContentIndex].Annotations;
-                    if (annotation.AnnotationIndex >= 0 && annotation.AnnotationIndex <= annotations.Count)
-                    {
-                        annotations.Insert(annotation.AnnotationIndex, annotation.Annotation);
-                    }
+                    annotations.Insert(Math.Min(annotation.AnnotationIndex, annotations.Count), annotation.Annotation);
                     break;
             }
 
-            void SetPart(int index, AssistantMessageContent content)
+            void EnsurePart(int index)
             {
-                if (index == parts.Count)
+                // Updates can arrive before a lower content index has been announced.
+                while (parts.Count <= index)
                 {
-                    parts.Add(new PendingPart(content));
-                }
-                else if (index >= 0 && index < parts.Count)
-                {
-                    parts[index] = new PendingPart(content);
+                    parts.Add(new PendingPart(new AssistantMessageContent { Text = string.Empty }));
                 }
             }
         }
