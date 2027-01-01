@@ -33,3 +33,7 @@ The [main CI build](.github/workflows/ci.yml) uses the merged tag version for it
 Forks and pull requests run read-only CI. Only pushes to protected `main` in the public source repository can supply comparison packages. A rerun of that push can refresh the packages for the scheduled release check. Release planning from CI completion requires the first successful attempt of the current revision. Signing and publication share one central review. Rerunning a release or qualification job cannot request another promotion or create a tag.
 
 Run the [offline workflow checks](scripts/release/test-release-conditions.py) with `python3 -I -B scripts/release/test-release-conditions.py` before changing release conditions.
+
+## Issue and review workflow
+
+See the [contribution workflow](.github/CONTRIBUTION_WORKFLOW.md) for issue scope, branch ownership, verification and review.
