@@ -6,7 +6,7 @@ body:
     attributes:
       value: |
         Use a minimal example with synthetic data. Leave out credentials, personal data, internal links and private logs.
-        Report sensitive security concerns through the designated private channel.
+        [Report security concerns privately](https://github.com/incursa/chatkit-dotnet/security/advisories/new).
   - type: textarea
     id: reason
     attributes:

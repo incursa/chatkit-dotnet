@@ -2,7 +2,7 @@
 
 ## Scope and ownership
 
-Use GitHub Issues for public engineering work. Keep sensitive reports in the project's private reporting channel.
+Use GitHub Issues for public engineering work. [Report security concerns privately](https://github.com/incursa/chatkit-dotnet/security/advisories/new).
 
 A maintainer confirms the expected result, exclusions, dependencies and verification steps before assigning the work. One person owns each change. For larger features, track the overall outcome in a parent item and split off independently testable changes.
 
