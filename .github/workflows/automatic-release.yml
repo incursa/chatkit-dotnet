@@ -16,7 +16,7 @@ jobs:
     permissions:
       contents: read
       actions: write
-    uses: incursa/public-workflows/.github/workflows/release-nuget.yml@b573e53712be00067091baeef42eb1e98b932f78
+    uses: incursa/public-workflows/.github/workflows/release-nuget.yml@9663fc98633bfc5d8a1e126f4c8e2afb8fc2bff1
     with:
       baseline: 3.1.2@400ce1542cb0b22e355bcc9bcac9ec052207e5ae
 
@@ -29,7 +29,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: incursa/public-workflows/actions/tag-release@b573e53712be00067091baeef42eb1e98b932f78
+      - uses: incursa/public-workflows/actions/tag-release@9663fc98633bfc5d8a1e126f4c8e2afb8fc2bff1
         with:
           action: ${{ needs.release.outputs.action }}
           commit: ${{ needs.release.outputs.commit }}
