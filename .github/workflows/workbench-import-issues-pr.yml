@@ -5,43 +5,33 @@ on:
     - cron: "0 14 * * *"
   workflow_dispatch:
 
-permissions:
-  contents: write
-  issues: read
+permissions: {}
+
+concurrency:
+  group: workbench-import-issues-pr
+  cancel-in-progress: false
 
 jobs:
   import-issues:
+    if: github.repository == 'incursa/chatkit-dotnet' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    concurrency:
-      group: workbench-import-issues-pr
-      cancel-in-progress: true
-    env:
-      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+    outputs:
+      changed: ${{ steps.import.outputs.changed }}
     steps:
-      - name: Checkout
-        uses: actions/checkout@v6
+      - uses: actions/checkout@v6.0.2
         with:
-          fetch-depth: 1
-
-      - name: Setup .NET from global.json
-        if: ${{ hashFiles('global.json') != '' }}
-        uses: actions/setup-dotnet@v5
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5.2.0
         with:
           global-json-file: global.json
-
-      - name: Setup .NET default
-        if: ${{ hashFiles('global.json') == '' }}
-        uses: actions/setup-dotnet@v5
-        with:
-          dotnet-version: 10.0.x
-
-      - name: Resolve Workbench tool
-        shell: bash
+      - name: Restore the pinned tools
         run: |
-          cat > ./.workbench.nuget.config <<'EOF'
-          <?xml version="1.0" encoding="utf-8"?>
+          cat > "$RUNNER_TEMP/workbench.nuget.config" <<'EOF'
           <configuration>
             <packageSources>
               <clear />
@@ -49,40 +39,53 @@ jobs:
             </packageSources>
           </configuration>
           EOF
+          dotnet tool restore --configfile "$RUNNER_TEMP/workbench.nuget.config"
 
-          if [ -f .config/dotnet-tools.json ] && grep -qi '"incursa.workbench"' .config/dotnet-tools.json; then
-            dotnet tool restore --configfile ./.workbench.nuget.config
-          else
-            mkdir -p ./.tools
-            dotnet tool install --tool-path ./.tools incursa.workbench --configfile ./.workbench.nuget.config
-          fi
+      - name: Check the import contract offline
+        run: python3 -I -B scripts/maintenance/test-import-issues.py
+      - name: Import unlinked issues into new work items
+        id: import
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 -I -B scripts/maintenance/import-issues.py
+      - name: Report import failure
+        if: failure() && steps.import.outcome == 'failure'
+        run: echo '::error::Check the Workbench plan and read access to issues and linked pull requests. The import requires no issue writes.'
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: steps.import.outputs.changed == 'true'
+        with:
+          name: imported-work-items
+          path: ${{ runner.temp }}/imported-work-items/*.md
+          if-no-files-found: error
+          retention-days: 1
 
-      - name: Import GitHub issues into local work items
-        shell: bash
-        run: |
-          if [ -x ./.tools/workbench ]; then
-            ./.tools/workbench sync --items --import-issues --prefer local
-          else
-            dotnet tool run workbench -- sync --items --import-issues --prefer local
-          fi
-
-      - name: Detect imported issue changes
-        id: import_diff
-        shell: bash
-        run: |
-          if [[ -n "$(git status --porcelain)" ]]; then
-            echo "has_changes=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "has_changes=false" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Commit imported work items directly to main
-        if: steps.import_diff.outputs.has_changes == 'true'
-        shell: bash
-        run: |
-          set -euo pipefail
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A
-          git commit -m "chore: import GitHub issues into workbench items"
-          git push origin HEAD:main
+  propose:
+    needs: import-issues
+    if: needs.import-issues.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: imported-work-items
+          path: docs/70-work/items
+      - name: Propose imported work items for review
+        id: propose
+        uses: peter-evans/create-pull-request@v8.1.0
+        with:
+          token: ${{ secrets.WORKBENCH_GITHUB_TOKEN || github.token }}
+          base: main
+          branch: users/samuelmcaravey/import-work-items
+          commit-message: "Import unlinked issues as work items"
+          title: "Import unlinked issues as work items"
+          body: "Review the new work items and their links to the original GitHub issues."
+          add-paths: docs/70-work/items/*.md
+      - name: Report pull request failure
+        if: failure() && steps.propose.outcome == 'failure'
+        run: echo '::error::Check branch rules and WORKBENCH_GITHUB_TOKEN access to write repository contents and pull requests. When using the default token, verify that repository and organization policy permit Actions to create pull requests.'
