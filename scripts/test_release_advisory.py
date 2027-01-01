@@ -1,6 +1,9 @@
 """Offline merge advisory and check-run fixtures."""
+import ast
 from datetime import datetime, timedelta, timezone
+import json
 from pathlib import Path
+import re
 import sys
 import unittest
 from unittest.mock import patch
@@ -12,7 +15,57 @@ HEAD, OLD = "a" * 40, "b" * 40
 NOW = datetime.now(timezone.utc)
 
 
+def accepts(expression, fields):
+    """Evaluate only conjunctions, disjunctions and equality in the actual job guard."""
+    def substitute(match):
+        value = fields.get(match[2])
+        return repr(json.dumps(value) if match[1] else value)
+
+    def read(node):
+        if isinstance(node, ast.Constant):
+            return node.value
+        if isinstance(node, ast.BoolOp):
+            return (all if isinstance(node.op, ast.And) else any)(read(n) for n in node.values)
+        if isinstance(node, ast.Compare) and len(node.ops) == 1 and isinstance(node.ops[0], ast.Eq):
+            return read(node.left) == read(node.comparators[0])
+        raise ValueError("Unexpected condition syntax")
+
+    expression = re.sub(r"(toJSON\()?(github\.[\w.-]+)(?(1)\))", substitute, expression)
+    return read(ast.parse(expression.replace("&&", " and ").replace("||", " or "), mode="eval").body)
+
+
 class Advisory(unittest.TestCase):
+    def test_refresh_guard_before_checkout(self):
+        root = Path(__file__).resolve().parents[1] / ".github"
+        profile = json.loads((root / "signing/producer-profile.json").read_text(encoding="utf-8-sig"))
+        repo, rid = profile["repository"], profile["repository_id"]
+        path = "workflows/release-advisory.yml"
+        job = (root / path).read_text(encoding="utf-8").split("\n  refresh:\n    if: >-\n", 1)[1]
+        expression = " ".join(job.split("\n    runs-on:", 1)[0].split())
+        run = "github.event.workflow_run."
+        main = {
+            "github.repository": repo, "github.repository_id": str(rid), "github.repository_owner_id": "248544364",
+            "github.event.repository.fork": False, "github.event.repository.private": False,
+            "github.ref": "refs/heads/main", "github.ref_protected": True, "github.run_attempt": "1",
+            "github.sha": HEAD, "github.workflow_sha": HEAD, "github.event_name": "workflow_run",
+            "github.workflow_ref": f"{repo}/.github/{path}@refs/heads/main",
+            run + "head_branch": "main", run + "head_repository.id": rid, run + "event": "push",
+        }
+        contributor = {run + "event": "pull_request", run + "head_branch": "topic", run + "head_repository.id": 8}
+        for trigger in ({}, contributor, {"github.event_name": "push"}, {"github.event_name": "workflow_dispatch"}):
+            fields = main | trigger
+            self.assertTrue(accepts(expression, fields), trigger)
+            for key, value in {
+                "github.event_name": "pull_request", "github.event.repository.fork": True,
+                "github.repository_id": "8", "github.repository_owner_id": "9", "github.event.repository.private": True,
+                "github.ref": "refs/pull/7/merge", "github.ref_protected": False,
+                "github.workflow_sha": OLD, "github.workflow_ref": "another", "github.run_attempt": "2",
+            }.items():
+                with self.subTest(trigger=trigger, field=key):
+                    self.assertFalse(accepts(expression, fields | {key: value}))
+        self.assertFalse(accepts(expression, main | {run + "head_repository.id": 8}))
+        self.assertFalse(accepts(expression, main | {run + "head_branch": "topic"}))
+
     def decide(self, requests=(), *, released=True, versions=("1.0.0", "1.0.0"), changed=False):
         return advisory.decide(requests, "1.0.0", versions, released, changed, {HEAD}, NOW)[0]
 
