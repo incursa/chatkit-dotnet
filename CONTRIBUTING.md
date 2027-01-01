@@ -21,3 +21,11 @@ If you add a header to a `.cshtml` or `.razor` file, use a Razor comment block i
 @* Copyright (c) 2026 Incursa
    SPDX-License-Identifier: MIT *@
 ```
+
+## Release checks
+
+Run `pwsh -File scripts/release/Invoke-ReleaseVersioning.ps1 -CalculateOnly` to preview the next version. The [calculator](scripts/release/Invoke-ReleaseVersioning.ps1) and [qualification check](scripts/release/validate-public-api-versioning.ps1) compare the combined shipped and unshipped API declarations against the highest stable release tag merged into the current revision. Use a full checkout with tags. Additions require a minor increment and removals require a major increment. Moving a declaration between the two lists keeps it in the same baseline.
+
+To prepare [local version properties](Directory.Build.props), pass `-NoCommit -NoTag -NoPush` together. The script rejects legacy commit, tag and push requests. An explicit version or bump must meet the same minimum.
+
+The [main CI build](.github/workflows/ci.yml) uses the merged tag version for its comparison packages so the release planner can compare public APIs with the published binaries. [Qualification](.github/workflows/publish-nuget-packages.yml) builds the selected new version. After central signing and publication review, the [release workflow](.github/workflows/automatic-release.yml) verifies publication before creating the tag and release notes.

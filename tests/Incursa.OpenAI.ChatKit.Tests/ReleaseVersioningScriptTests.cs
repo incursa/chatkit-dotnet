@@ -21,18 +21,19 @@ public sealed class ReleaseVersioningScriptTests
             & ./scripts/release/Invoke-ReleaseVersioning.ps1 -Version 1.0.15 -NoCommit -NoTag -NoPush
             """);
 
-        Assert.Contains("Current HEAD already has release tag(s): v1.0.14.", output, StringComparison.Ordinal);
-        Assert.Contains("Dirty working tree detected; release versioning will continue from a new release commit.", output, StringComparison.Ordinal);
-        Assert.Contains("Skipping commit because -NoCommit was specified.", output, StringComparison.Ordinal);
-        Assert.Contains("Skipping tag because -NoTag was specified.", output, StringComparison.Ordinal);
+        Assert.Contains("Prior release tag: v1.0.14", output, StringComparison.Ordinal);
+        Assert.Contains("Prepared local version 1.0.15", output, StringComparison.Ordinal);
+        Assert.Contains("<Version>1.0.15</Version>", await File.ReadAllTextAsync(Path.Combine(temp.Path, "Directory.Build.props")), StringComparison.Ordinal);
+        await RunProcessAsync(temp.Path, "git", "diff --cached --exit-code");
+        await RunProcessAsync(temp.Path, "git", "diff --exit-code v1.0.14 HEAD");
     }
 
-    /// <summary>The release versioning script can honor a manual minor bump override when the public API diff looks breaking.</summary>
-    /// <intent>Protect the explicit bump override path for semver exceptions that are intentionally non-breaking.</intent>
+    /// <summary>Local version preparation and package qualification enforce the same version floor.</summary>
+    /// <intent>Prevent a manual bump from overlooking a removed public declaration.</intent>
     /// <scenario>REPO-RELEASE-002</scenario>
-    /// <behavior>When the shipped API diff would normally require a major bump, the script respects -Bump Minor and the validator accepts it.</behavior>
+    /// <behavior>Both scripts reject a minor bump after a breaking change, leaving local properties untouched.</behavior>
     [Fact]
-    public async Task InvokeReleaseVersioning_HonorsExplicitMinorBump_WhenApiDiffLooksBreaking()
+    public async Task InvokeReleaseVersioning_RejectsExplicitMinorBump_WhenApiDiffIsBreaking()
     {
         using TemporaryDirectory temp = new();
         await InitializeReleaseRepoAsync(temp.Path);
@@ -50,15 +51,9 @@ public sealed class ReleaseVersioningScriptTests
             }
             """);
 
-        string output = await InvokePowerShellAsync(
-            temp.Path,
-            """
-            & ./scripts/release/Invoke-ReleaseVersioning.ps1 -Bump Minor -NoCommit -NoTag -NoPush
-            """);
-
-        Assert.Contains("Required bump: Minor", output, StringComparison.Ordinal);
-        Assert.Contains("Target release version: 1.1.0", output, StringComparison.Ordinal);
-        Assert.Contains("Release policy check passed using explicit bump override: Minor.", output, StringComparison.Ordinal);
+        await AssertRejectedAsync(temp.Path, "Invoke-ReleaseVersioning.ps1 -Bump Minor -NoCommit -NoTag -NoPush", "2.0.0");
+        await AssertRejectedAsync(temp.Path, "validate-public-api-versioning.ps1 -Tag v1.1.0 -Bump Minor", "2.0.0");
+        Assert.Contains("<Version>1.0.14</Version>", await File.ReadAllTextAsync(Path.Combine(temp.Path, "Directory.Build.props")), StringComparison.Ordinal);
     }
 
     /// <summary>The release versioning script can preview the computed version without changing the repository.</summary>
@@ -96,7 +91,101 @@ public sealed class ReleaseVersioningScriptTests
         Assert.Contains("<Version>1.0.14</Version>", await File.ReadAllTextAsync(Path.Combine(temp.Path, "Directory.Build.props")), StringComparison.Ordinal);
     }
 
-    private static async Task InitializeReleaseRepoAsync(string path)
+    /// <summary>Qualification includes public additions recorded in the unshipped file.</summary>
+    /// <intent>Keep the producer minimum in sync with the version preview.</intent>
+    /// <scenario>REPO-RELEASE-004</scenario>
+    /// <behavior>A new declaration requires a minor version even when the shipped baseline is empty.</behavior>
+    [Fact]
+    public async Task UnshippedAddition_EnforcesMinorFloorWithEmptyShippedFile()
+    {
+        using TemporaryDirectory temp = new();
+        await InitializeReleaseRepoAsync(temp.Path);
+        string project = Path.Combine(temp.Path, "src", "Test.Library");
+        string shipped = Path.Combine(project, "PublicAPI.Shipped.txt");
+        string unshipped = Path.Combine(project, "PublicAPI.Unshipped.txt");
+        await File.WriteAllTextAsync(unshipped, await File.ReadAllTextAsync(shipped));
+        await File.WriteAllTextAsync(shipped, "");
+        string preview = await InvokePowerShellAsync(temp.Path, "& ./scripts/release/Invoke-ReleaseVersioning.ps1 -CalculateOnly");
+        Assert.Contains("Required bump: Patch", preview, StringComparison.Ordinal);
+        await File.AppendAllTextAsync(unshipped, Environment.NewLine + "Test.Library.Example.GetValue() -> int");
+        preview = await InvokePowerShellAsync(temp.Path, "& ./scripts/release/Invoke-ReleaseVersioning.ps1 -CalculateOnly");
+        Assert.Contains("Target release version: 1.1.0", preview, StringComparison.Ordinal);
+        await AssertRejectedAsync(temp.Path, "validate-public-api-versioning.ps1 -Tag v1.0.15", "1.1.0");
+        await InvokePowerShellAsync(temp.Path, "& ./scripts/release/validate-public-api-versioning.ps1 -Tag v1.1.0");
+        await InvokePowerShellAsync(temp.Path, "& ./scripts/release/validate-public-api-versioning.ps1 -Tag v2.0.0");
+    }
+
+    /// <summary>The effective API excludes declarations marked as removed.</summary>
+    /// <intent>Classify an explicit removal as breaking and ignore nullable directives.</intent>
+    /// <scenario>REPO-RELEASE-004</scenario>
+    /// <behavior>Changing only the directive requires a patch, then removing a shipped declaration requires a major version.</behavior>
+    [Fact]
+    public async Task UnshippedRemoval_RequiresMajorVersion()
+    {
+        using TemporaryDirectory temp = new();
+        await InitializeReleaseRepoAsync(temp.Path);
+        string unshipped = Path.Combine(temp.Path, "src", "Test.Library", "PublicAPI.Unshipped.txt");
+        await File.WriteAllTextAsync(unshipped, "#nullable disable\n");
+        await InvokePowerShellAsync(temp.Path, "& ./scripts/release/validate-public-api-versioning.ps1 -Tag v1.0.15");
+        await File.AppendAllTextAsync(unshipped, "*REMOVED*public Example() { }");
+        await AssertRejectedAsync(temp.Path, "validate-public-api-versioning.ps1 -Tag v1.1.0", "2.0.0");
+    }
+
+    /// <summary>Release qualification requires the published baseline.</summary>
+    /// <intent>Prevent skipped checks when the release history is incomplete.</intent>
+    /// <scenario>REPO-RELEASE-005</scenario>
+    /// <behavior>Qualification stops if no merged stable release tag is available.</behavior>
+    [Fact]
+    public async Task MissingBaseline_RejectsQualification()
+    {
+        using TemporaryDirectory temp = new();
+        await InitializeReleaseRepoAsync(temp.Path, createTag: false);
+        await AssertRejectedAsync(temp.Path, "validate-public-api-versioning.ps1 -Tag v1.0.15", "No merged stable release tag");
+    }
+
+    /// <summary>The version calculator chooses the latest stable baseline by version.</summary>
+    /// <intent>Reject stale or repeated versions regardless of the version in local props.</intent>
+    /// <scenario>REPO-RELEASE-005</scenario>
+    /// <behavior>Prereleases are ignored and a numeric patch beyond a single digit sorts correctly.</behavior>
+    [Fact]
+    public async Task LatestStableBaseline_RejectsRepeatedOrOlderVersions()
+    {
+        using TemporaryDirectory temp = new();
+        await InitializeReleaseRepoAsync(temp.Path);
+        await RunProcessAsync(temp.Path, "git", "tag v1.0.9");
+        await RunProcessAsync(temp.Path, "git", "tag v1.0.20");
+        await RunProcessAsync(temp.Path, "git", "tag v2.0.0-preview");
+        string preview = await InvokePowerShellAsync(temp.Path, "& ./scripts/release/Invoke-ReleaseVersioning.ps1 -CalculateOnly");
+        Assert.Contains("Target release version: 1.0.21", preview, StringComparison.Ordinal);
+        await AssertRejectedAsync(temp.Path, "validate-public-api-versioning.ps1 -Tag v1.0.20", "1.0.21");
+        await AssertRejectedAsync(temp.Path, "validate-public-api-versioning.ps1 -Tag v1.0.15", "1.0.21");
+    }
+
+    /// <summary>Legacy release actions fail before modifying the checkout.</summary>
+    /// <intent>Reserve tags and pushes for verified publication.</intent>
+    /// <scenario>REPO-RELEASE-006</scenario>
+    /// <behavior>Invocations without explicit safe switches leave props, commits and tags alone.</behavior>
+    [Theory]
+    [InlineData("")]
+    [InlineData("-NoCommit -NoPush")]
+    [InlineData("-NoTag -NoCommit")]
+    public async Task LegacyReleaseActions_AreRejected(string switches)
+    {
+        using TemporaryDirectory temp = new();
+        await InitializeReleaseRepoAsync(temp.Path);
+        await AssertRejectedAsync(temp.Path, $"Invoke-ReleaseVersioning.ps1 {switches}", "Local release actions are disabled");
+        await RunProcessAsync(temp.Path, "git", "diff --exit-code v1.0.14 -- Directory.Build.props");
+        Assert.Equal("v1.0.14", await InvokePowerShellAsync(temp.Path, "git tag --list"));
+    }
+
+    private static async Task AssertRejectedAsync(string directory, string command, string expected)
+    {
+        Xunit.Sdk.XunitException failure = await Assert.ThrowsAsync<Xunit.Sdk.XunitException>(
+            () => InvokePowerShellAsync(directory, $"& ./scripts/release/{command}"));
+        Assert.Contains(expected, failure.Message, StringComparison.Ordinal);
+    }
+
+    private static async Task InitializeReleaseRepoAsync(string path, bool createTag = true)
     {
         Directory.CreateDirectory(Path.Combine(path, "scripts", "release"));
         Directory.CreateDirectory(Path.Combine(path, "src", "Test.Library"));
@@ -139,6 +228,8 @@ public sealed class ReleaseVersioningScriptTests
             "initial" + Environment.NewLine);
 
         string releaseScriptSource = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "scripts", "release", "Invoke-ReleaseVersioning.ps1"));
+        File.Copy(Path.Combine(Path.GetDirectoryName(releaseScriptSource)!, "release-policy.ps1"),
+            Path.Combine(path, "scripts", "release", "release-policy.ps1"));
         await File.WriteAllTextAsync(
             Path.Combine(path, "scripts", "release", "Invoke-ReleaseVersioning.ps1"),
             await File.ReadAllTextAsync(releaseScriptSource));
@@ -152,7 +243,10 @@ public sealed class ReleaseVersioningScriptTests
         await RunProcessAsync(path, "git", "config user.name \"ChatKit Tests\"");
         await RunProcessAsync(path, "git", "add -A");
         await RunProcessAsync(path, "git", "commit -m \"initial release\"");
-        await RunProcessAsync(path, "git", "tag v1.0.14");
+        if (createTag)
+        {
+            await RunProcessAsync(path, "git", "tag v1.0.14");
+        }
 
         await File.AppendAllTextAsync(Path.Combine(path, "README.md"), "dirty" + Environment.NewLine);
     }

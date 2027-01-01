@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Text;
 using System.Text.Json.Nodes;
 
@@ -354,17 +353,19 @@ public abstract class ChatKitServer<TContext>
                         itemsToRemove.Add(item);
                     }
 
-                    if (userMessage is not null)
+                    if (userMessage is null)
                     {
-                        foreach (ThreadItem item in itemsToRemove)
-                        {
-                            await Store.DeleteThreadItemAsync(retryRequest.Params.ThreadId, item.Id, context, cancellationToken).ConfigureAwait(false);
-                        }
+                        throw new NotFoundException($"Item {retryRequest.Params.ItemId} not found in thread {thread.Id}");
+                    }
 
-                        await foreach (ThreadStreamEvent @event in ProcessEventsAsync(thread, context, ct => RespondAsync(thread, userMessage, context, ct), cancellationToken).ConfigureAwait(false))
-                        {
-                            yield return @event;
-                        }
+                    foreach (ThreadItem item in itemsToRemove)
+                    {
+                        await Store.DeleteThreadItemAsync(retryRequest.Params.ThreadId, item.Id, context, cancellationToken).ConfigureAwait(false);
+                    }
+
+                    await foreach (ThreadStreamEvent @event in ProcessEventsAsync(thread, context, ct => RespondAsync(thread, userMessage, context, ct), cancellationToken).ConfigureAwait(false))
+                    {
+                        yield return @event;
                     }
                     yield break;
                 }
@@ -470,23 +471,24 @@ public abstract class ChatKitServer<TContext>
         [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
     {
         await Task.Yield();
-        yield return new StreamOptionsEvent { StreamOptions = GetStreamOptions(thread, context) };
-
-        // Items can be announced before they are finalized. Keep them in-memory so
-        // cancellation handling can decide what partial work should survive.
-        ConcurrentDictionary<string, ThreadItem> pendingItems = new(StringComparer.Ordinal);
-        IAsyncEnumerator<ThreadStreamEvent> enumerator = stream(cancellationToken).GetAsyncEnumerator(cancellationToken);
+        Dictionary<string, PendingItem> pendingItems = new(StringComparer.Ordinal);
+        bool cancelled = false;
+        bool completed = false;
         ErrorEvent? error = null;
 
         try
         {
+            yield return new StreamOptionsEvent { StreamOptions = GetStreamOptions(thread, context) };
+            await using IAsyncEnumerator<ThreadStreamEvent> enumerator = stream(cancellationToken).GetAsyncEnumerator(cancellationToken);
             while (true)
             {
                 ThreadStreamEvent @event;
                 try
                 {
+                    cancellationToken.ThrowIfCancellationRequested();
                     if (!await enumerator.MoveNextAsync().ConfigureAwait(false))
                     {
+                        cancellationToken.ThrowIfCancellationRequested();
                         break;
                     }
 
@@ -494,9 +496,7 @@ public abstract class ChatKitServer<TContext>
                 }
                 catch (OperationCanceledException)
                 {
-                    // Cancellation is not just a transport concern. The store is updated so
-                    // later turns can see that the previous response was interrupted.
-                    await HandleStreamCancelledAsync(thread, pendingItems.Values.ToList(), context, cancellationToken).ConfigureAwait(false);
+                    cancelled = true;
                     throw;
                 }
                 catch (CustomStreamException ex)
@@ -518,19 +518,22 @@ public abstract class ChatKitServer<TContext>
                 switch (@event)
                 {
                     case ThreadItemAddedEvent added:
-                        pendingItems[added.Item.Id] = added.Item;
+                        pendingItems[added.Item.Id] = new PendingItem(added.Item);
+                        break;
+                    case ThreadItemUpdatedEvent updated when pendingItems.TryGetValue(updated.ItemId, out PendingItem? pending):
+                        pending.Apply(updated.Update);
                         break;
                     case ThreadItemDoneEvent done:
                         await Store.AddThreadItemAsync(thread.Id, done.Item, context, cancellationToken).ConfigureAwait(false);
-                        pendingItems.TryRemove(done.Item.Id, out _);
+                        pendingItems.Remove(done.Item.Id);
                         break;
                     case ThreadItemRemovedEvent removed:
                         await Store.DeleteThreadItemAsync(thread.Id, removed.ItemId, context, cancellationToken).ConfigureAwait(false);
-                        pendingItems.TryRemove(removed.ItemId, out _);
+                        pendingItems.Remove(removed.ItemId);
                         break;
                     case ThreadItemReplacedEvent replaced:
                         await Store.SaveItemAsync(thread.Id, replaced.Item, context, cancellationToken).ConfigureAwait(false);
-                        pendingItems.TryRemove(replaced.Item.Id, out _);
+                        pendingItems.Remove(replaced.Item.Id);
                         break;
                 }
 
@@ -541,15 +544,87 @@ public abstract class ChatKitServer<TContext>
                     yield return @event;
                 }
             }
+
+            completed = true;
         }
         finally
         {
-            await enumerator.DisposeAsync().ConfigureAwait(false);
+            // A disconnected client may dispose the iterator without requesting another event.
+            if (!completed && (cancelled || cancellationToken.IsCancellationRequested))
+            {
+                using CancellationTokenSource cleanup = new(TimeSpan.FromSeconds(10));
+                ThreadItem[] items = pendingItems.Values.Select(item => item.Snapshot()).ToArray();
+                await HandleStreamCancelledAsync(thread, items, context, cleanup.Token).ConfigureAwait(false);
+            }
         }
 
         if (error is not null)
         {
             yield return error;
+        }
+    }
+
+    // Snapshot each announced part so accumulating streamed text never mutates the producer's events.
+    private sealed class PendingItem(ThreadItem item)
+    {
+        private readonly List<PendingPart>? parts = item is AssistantMessageItem assistant
+            ? assistant.Content.Select(content => new PendingPart(content)).ToList()
+            : null;
+
+        public ThreadItem Snapshot() => item is AssistantMessageItem assistant && parts is not null
+            ? assistant with { Content = parts.Select(part => part.Snapshot()).ToList() }
+            : item;
+
+        public void Apply(ThreadItemUpdate update)
+        {
+            if (parts is null)
+            {
+                return;
+            }
+
+            switch (update)
+            {
+                case AssistantMessageContentPartAdded added:
+                    SetPart(added.ContentIndex, added.Content);
+                    break;
+                case AssistantMessageContentPartDone done:
+                    SetPart(done.ContentIndex, done.Content);
+                    break;
+                case AssistantMessageContentPartTextDelta delta when delta.ContentIndex >= 0 && delta.ContentIndex <= parts.Count:
+                    if (delta.ContentIndex == parts.Count)
+                    {
+                        parts.Add(new PendingPart(new AssistantMessageContent { Text = string.Empty }));
+                    }
+                    parts[delta.ContentIndex].Text.Append(delta.Delta);
+                    break;
+                case AssistantMessageContentPartAnnotationAdded annotation when annotation.ContentIndex >= 0 && annotation.ContentIndex < parts.Count:
+                    List<Annotation> annotations = parts[annotation.ContentIndex].Annotations;
+                    if (annotation.AnnotationIndex >= 0 && annotation.AnnotationIndex <= annotations.Count)
+                    {
+                        annotations.Insert(annotation.AnnotationIndex, annotation.Annotation);
+                    }
+                    break;
+            }
+
+            void SetPart(int index, AssistantMessageContent content)
+            {
+                if (index == parts.Count)
+                {
+                    parts.Add(new PendingPart(content));
+                }
+                else if (index >= 0 && index < parts.Count)
+                {
+                    parts[index] = new PendingPart(content);
+                }
+            }
+        }
+
+        private sealed class PendingPart(AssistantMessageContent content)
+        {
+            public StringBuilder Text { get; } = new(content.Text);
+            public List<Annotation> Annotations { get; } = [.. content.Annotations];
+
+            public AssistantMessageContent Snapshot() => content with { Text = Text.ToString(), Annotations = Annotations };
         }
     }
 

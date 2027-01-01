@@ -19,6 +19,20 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v6.0.2
+        with:
+          fetch-depth: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && '0' || '1' }}
+
+      - name: Select comparison package version
+        shell: pwsh
+        run: |
+          if ($env:GITHUB_EVENT_NAME -eq 'push' -and $env:GITHUB_REF -eq 'refs/heads/main') {
+            . ./scripts/release/release-policy.ps1
+            $version = Get-ChatKitReleaseVersion -Root $env:GITHUB_WORKSPACE
+            if (!$version) { throw 'The comparison build needs a merged stable release tag.' }
+          } else {
+            $version = ([xml](Get-Content Directory.Build.props -Raw)).Project.PropertyGroup.Version
+          }
+          "CI_PACKAGE_VERSION=$version" >> $env:GITHUB_ENV
 
       - name: Setup .NET
         uses: actions/setup-dotnet@v5.2.0
@@ -26,10 +40,10 @@ jobs:
           global-json-file: global.json
 
       - name: Restore
-        run: dotnet restore Incursa.OpenAI.ChatKit.slnx
+        run: dotnet restore Incursa.OpenAI.ChatKit.slnx -p:Version="$CI_PACKAGE_VERSION"
 
       - name: Build
-        run: dotnet build Incursa.OpenAI.ChatKit.slnx --no-restore --configuration Release -p:ContinuousIntegrationBuild=true
+        run: dotnet build Incursa.OpenAI.ChatKit.slnx --no-restore --configuration Release -p:ContinuousIntegrationBuild=true -p:Version="$CI_PACKAGE_VERSION"
 
       - name: Run blocking tests
         shell: pwsh
@@ -38,9 +52,9 @@ jobs:
 
       - name: Verify both package layouts, Release assemblies, guides and browser assets
         run: |
-          dotnet pack src/Incursa.OpenAI.ChatKit -c Release --no-build -o artifacts/packages
-          dotnet pack src/Incursa.OpenAI.ChatKit.AspNetCore -c Release --no-build -o artifacts/packages
-          python3 -I scripts/release/check-package-readmes.py artifacts/packages
+          dotnet pack src/Incursa.OpenAI.ChatKit -c Release --no-build -o artifacts/packages -p:Version="$CI_PACKAGE_VERSION"
+          dotnet pack src/Incursa.OpenAI.ChatKit.AspNetCore -c Release --no-build -o artifacts/packages -p:Version="$CI_PACKAGE_VERSION"
+          python3 -I scripts/release/check-package-readmes.py artifacts/packages "$CI_PACKAGE_VERSION"
           python3 -I scripts/release/test-package-inputs.py artifacts/packages
           sha256sum --check --strict .github/signing/producer-guard.sha256
           python3 -I -B scripts/release/test-batch-handoff.py artifacts/packages
